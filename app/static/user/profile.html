@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile — JobAI</title>
+  <link rel="stylesheet" href="/static/user/style.css">
+  <link rel="stylesheet" href="/static/user/profile.css">
+</head>
+<body>
+
+<!-- Ambient glows -->
+<div class="ambient">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- ── Navbar ── -->
+<nav class="navbar">
+  <a href="/" class="nav-brand">
+    <div class="nav-logo">🚀</div>
+    <span class="nav-wordmark">Job<span>AI</span></span>
+  </a>
+
+  <div class="nav-links">
+    <a href="/"      class="nav-link">Browse Jobs</a>
+    <a href="#"      class="nav-link">Companies</a>
+    <a href="/profile" class="nav-link active">My Profile</a>
+    <button class="nav-link nav-signout" onclick="signOut()">Sign Out</button>
+  </div>
+</nav>
+
+<!-- ── Page ── -->
+<div class="profile-page">
+
+  <!-- Left: identity card -->
+  <aside class="identity-col">
+
+    <!-- Avatar -->
+    <div class="avatar-card">
+      <div class="avatar-ring">
+        <div class="avatar-wrap">
+          <div class="avatar-inner" id="avatarInitials">–</div>
+          <div class="avatar-glow"></div>
+        </div>
+      </div>
+
+      <div class="identity-info">
+        <h2 class="identity-name" id="displayName">Loading…</h2>
+        <div class="identity-email" id="displayEmail">—</div>
+
+        <div class="identity-badge">
+          <span class="badge-dot"></span>
+          Active Member
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Quick stats -->
+      <div class="quick-stats">
+        <div class="qs-item">
+          <span class="qs-icon">💼</span>
+          <div>
+            <div class="qs-label">Applications</div>
+            <div class="qs-value" id="statApps">—</div>
+          </div>
+        </div>
+        <div class="qs-item">
+          <span class="qs-icon">⭐</span>
+          <div>
+            <div class="qs-label">Saved Jobs</div>
+            <div class="qs-value" id="statSaved">—</div>
+          </div>
+        </div>
+        <div class="qs-item">
+          <span class="qs-icon">👁</span>
+          <div>
+            <div class="qs-label">Profile Views</div>
+            <div class="qs-value" id="statViews">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation pills -->
+    <nav class="profile-nav">
+      <button class="pnav-item active" data-section="skills" onclick="switchSection(this, 'skills')">
+        <span class="pnav-icon">🧠</span>
+        <span>Skills & Expertise</span>
+        <span class="pnav-arrow">›</span>
+      </button>
+      <button class="pnav-item" data-section="account" onclick="switchSection(this, 'account')">
+        <span class="pnav-icon">🔐</span>
+        <span>Account Settings</span>
+        <span class="pnav-arrow">›</span>
+      </button>
+      <button class="pnav-item" data-section="activity" onclick="switchSection(this, 'activity')">
+        <span class="pnav-icon">📊</span>
+        <span>Activity</span>
+        <span class="pnav-arrow">›</span>
+      </button>
+    </nav>
+
+  </aside>
+
+  <!-- Right: content panels -->
+  <main class="profile-main">
+
+    <!-- ── SECTION: Skills ── -->
+    <section class="profile-section active" id="section-skills">
+
+      <div class="section-header">
+        <div>
+          <div class="section-eyebrow">// profile · expertise</div>
+          <h1 class="section-title">Skills & Expertise</h1>
+          <p class="section-sub">Your skills power AI job matching — keep them sharp and up to date.</p>
+        </div>
+        <div class="section-status" id="skills-save-status"></div>
+      </div>
+
+      <!-- Skill tag editor -->
+      <div class="panel">
+        <div class="panel-label">Your Skills</div>
+        <div class="panel-desc">Click a skill to remove it. Type below to add new ones.</div>
+
+        <div class="skill-tag-area" id="skillTagArea">
+          <!-- Tags injected here -->
+        </div>
+
+        <div class="skill-input-row">
+          <div class="skill-input-wrap">
+            <span class="input-prefix">+</span>
+            <input
+              id="skillInput"
+              type="text"
+              placeholder="Add skill (e.g. React, Python, Docker…)"
+              autocomplete="off"
+            >
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="addSkillFromInput()">Add</button>
+        </div>
+
+        <!-- Suggestions -->
+        <div class="suggestion-row">
+          <span class="suggestion-label">Popular:</span>
+          <div class="suggestions" id="suggestionsRow"></div>
+        </div>
+      </div>
+
+      <!-- Raw textarea for bulk edit -->
+      <div class="panel collapsible" id="bulk-panel">
+        <button class="panel-toggle" onclick="toggleBulk()">
+          <span>Bulk edit (comma-separated)</span>
+          <span class="toggle-arrow" id="bulk-arrow">›</span>
+        </button>
+        <div class="bulk-body hidden" id="bulkBody">
+          <textarea
+            id="skills"
+            rows="4"
+            placeholder="python, fastapi, machine learning, react…"
+          ></textarea>
+          <button class="btn btn-ghost btn-sm" onclick="syncBulkToTags()">Sync to tags →</button>
+        </div>
+      </div>
+
+      <div class="action-footer">
+        <div class="save-hint" id="save-hint"></div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-ghost" onclick="loadProfile()">↺ Discard Changes</button>
+          <button class="btn btn-primary" id="saveSkillsBtn" onclick="saveProfile()">
+            <span id="save-label">Save Profile</span>
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ── SECTION: Account ── -->
+    <section class="profile-section" id="section-account">
+
+      <div class="section-header">
+        <div>
+          <div class="section-eyebrow">// profile · account</div>
+          <h1 class="section-title">Account Settings</h1>
+          <p class="section-sub">Manage your login credentials and preferences.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-label">Email Address</div>
+        <div class="panel-desc">Your email is used for login and notifications.</div>
+        <div class="field-wrap" style="margin-top:14px;">
+          <span class="field-icon">✉</span>
+          <input id="email" type="text" disabled placeholder="Loading…">
+          <span class="field-lock">🔒</span>
+        </div>
+        <p class="field-note">Email cannot be changed directly. Contact support if needed.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-label">Change Password</div>
+        <div class="panel-desc">Use a strong, unique password.</div>
+        <div style="display:flex;flex-direction:column;gap:11px;margin-top:14px;">
+          <div class="field-wrap">
+            <span class="field-icon">🔑</span>
+            <input id="currentPassword" type="password" placeholder="Current password">
+          </div>
+          <div class="field-wrap">
+            <span class="field-icon">🔐</span>
+            <input id="newPassword" type="password" placeholder="New password">
+          </div>
+          <div class="field-wrap">
+            <span class="field-icon">✔</span>
+            <input id="confirmPassword" type="password" placeholder="Confirm new password">
+          </div>
+        </div>
+        <div class="action-footer" style="margin-top:20px;padding-top:0;border-top:none;">
+          <div></div>
+          <button class="btn btn-primary" onclick="changePassword()">Update Password</button>
+        </div>
+      </div>
+
+      <div class="panel panel-danger">
+        <div class="panel-label" style="color:var(--rose);">Danger Zone</div>
+        <div class="panel-desc">These actions are permanent and cannot be undone.</div>
+        <div class="action-footer" style="margin-top:16px;padding-top:0;border-top:none;">
+          <div></div>
+          <button class="btn btn-danger-outline" onclick="confirmDelete()">Delete Account</button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ── SECTION: Activity ── -->
+    <section class="profile-section" id="section-activity">
+
+      <div class="section-header">
+        <div>
+          <div class="section-eyebrow">// profile · activity</div>
+          <h1 class="section-title">Activity</h1>
+          <p class="section-sub">Your recent interactions on the platform.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-label">Recent Actions</div>
+        <div id="activityFeed" class="activity-feed">
+          <div class="activity-loading">
+            <div class="mini-spinner"></div>
+            Loading activity…
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-label">Match Preference</div>
+        <div class="panel-desc">Control how AI recommends jobs to you.</div>
+        <div class="pref-row">
+          <div class="pref-item">
+            <div class="pref-label">Remote Only</div>
+            <label class="toggle">
+              <input type="checkbox" id="prefRemote">
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="pref-item">
+            <div class="pref-label">Full-time Only</div>
+            <label class="toggle">
+              <input type="checkbox" id="prefFulltime">
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="pref-item">
+            <div class="pref-label">Email Alerts</div>
+            <label class="toggle">
+              <input type="checkbox" id="prefAlerts" checked>
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast">
+  <span class="toast-ico" id="toast-ico">✓</span>
+  <span id="toast-text"></span>
+</div>
+
+<script src="/static/user/profile.js"></script>
+</body>
+</html>

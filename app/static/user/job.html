@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Details — JobAI</title>
+  <link rel="stylesheet" href="/static/user/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <a href="/" class="navbar-brand">
+    <div class="logo-icon">🚀</div>
+    JobAI
+  </a>
+</nav>
+
+<div class="job-detail">
+
+  <a href="/" class="back-link">← Back to Jobs</a>
+
+  <div class="detail-card">
+
+    <div class="detail-header">
+      <div id="company-logo" class="job-logo-fallback">🏢</div>
+      <div class="detail-header-info">
+        <h1 id="title" class="detail-title">Loading…</h1>
+        <div id="company" class="detail-company">
+          <span>🏢</span>
+          <span id="company-name"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-body">
+
+      <div class="detail-section">
+        <div class="detail-section-title">Required Skills</div>
+        <div id="skills" class="skills-row"></div>
+      </div>
+
+      <div class="detail-section">
+        <div class="detail-section-title">About the Role</div>
+        <p id="description"></p>
+      </div>
+
+    </div>
+
+    <div class="detail-footer">
+      <button id="applyBtn" class="btn btn-apply btn-lg">🚀 Apply Now</button>
+      <a href="/" class="btn btn-ghost btn-lg">← Browse More Jobs</a>
+    </div>
+
+  </div>
+
+</div>
+
+<script src="/static/user/job.js"></script>
+</body>
+</html>

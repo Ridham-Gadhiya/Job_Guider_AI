@@ -1,0 +1,13 @@
+2026-04-26 14:39:18,845 - INFO - open() in UC Mode now always activates CDP Mode.
+2026-04-26 14:39:20,360 - INFO - open() in UC Mode now always activates CDP Mode.
+2026-04-26 14:39:22,367 - INFO - open() in UC Mode now always activates CDP Mode.
+2026-04-26 14:55:50,972 - INFO - HTTP Request: GET http://testserver/jobs/search?skills=python&category=Data%20Science "HTTP/1.1 200 OK"
+2026-04-26 23:03:02,307 - WARNING - (trapped) error reading bcrypt version
+Traceback (most recent call last):
+  File "D:\Nexus\job-ai-search\venv\Lib\site-packages\passlib\handlers\bcrypt.py", line 620, in _load_backend_mixin
+    version = _bcrypt.__about__.__version__
+              ^^^^^^^^^^^^^^^^^
+AttributeError: module 'bcrypt' has no attribute '__about__'
+2026-04-28 11:44:19,152 - INFO - open() in UC Mode now always activates CDP Mode.
+2026-04-28 11:44:19,889 - INFO - open() in UC Mode now always activates CDP Mode.
+2026-04-28 12:10:54,602 - INFO - open() in UC Mode now always activates CDP Mode.

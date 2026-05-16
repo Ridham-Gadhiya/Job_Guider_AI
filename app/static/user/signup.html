@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign Up — JobAI</title>
+  <link rel="stylesheet" href="/static/user/style.css">
+</head>
+<body>
+
+<div class="login-wrapper">
+  <div class="login-card">
+
+    <div class="login-logo">
+      <div class="logo-icon">🚀</div>
+      JobAI
+    </div>
+
+    <h2 class="login-title">Create an account</h2>
+    <p class="login-sub">Sign up to find jobs tailored to your skills and preferences.</p>
+
+    <div class="form-group">
+      <label class="form-label" for="name">Full Name</label>
+      <input id="name" type="text" placeholder="John Doe">
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="email">Email address</label>
+      <input id="email" type="email" placeholder="you@example.com">
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="password">Password</label>
+      <input id="password" type="password" placeholder="••••••••">
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="skills">Skills (comma-separated)</label>
+      <input id="skills" type="text" placeholder="Python, React, Machine Learning">
+    </div>
+
+    <button class="btn btn-login" onclick="signup()">Sign up →</button>
+
+    <p style="text-align:center; margin-top:20px; color: var(--text-muted); font-size:13px;">
+      Already have an account? <a href="/login" style="color: var(--accent); text-decoration:none;">Sign in</a>
+    </p>
+
+  </div>
+</div>
+
+<script>
+async function signup() {
+  const name     = document.getElementById("name").value.trim();
+  const email    = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const skills   = document.getElementById("skills").value.trim();
+
+  if (!name || !email || !password || !skills) {
+    alert("Please fill in all fields.");
+    return;
+  }
+
+  const btn = document.querySelector(".btn-login");
+  btn.textContent = "Signing up…";
+  btn.disabled = true;
+
+  try {
+    const res  = await fetch("/users/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password, skills })
+    });
+
+    const data = await res.json();
+
+    if (res.ok && !data.error) {
+      // API now returns token directly on signup
+      if (data.token) {
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("user_id", data.user_id);
+        window.location.href = "/";
+      } else {
+        alert("Account created! Please sign in.");
+        window.location.href = "/login";
+      }
+    } else {
+      alert(data.error || "Signup failed. Please try again.");
+      btn.textContent = "Sign up →";
+      btn.disabled = false;
+    }
+  } catch (err) {
+    alert("Something went wrong. Please try again.");
+    btn.textContent = "Sign up →";
+    btn.disabled = false;
+  }
+}
+
+// Allow Enter key
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter") signup();
+});
+</script>
+
+</body>
+</html>

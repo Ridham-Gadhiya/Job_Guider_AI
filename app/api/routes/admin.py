@@ -1,0 +1,156 @@
+from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException
+from sqlalchemy.orm import Session
+from app.services.job_service import process_job, create_job, process_job_background
+from app.db.database import get_db
+from app.schemas.job_schema import JobCreate, JobResponse
+from app.models import Job
+from app.models.user_activity import UserActivity
+
+router = APIRouter()
+
+@router.delete("/jobs/{job_id}")
+def delete_job(job_id: int, db: Session = Depends(get_db)):
+    job = db.query(Job).filter(Job.id == job_id).first()
+
+    if job:
+        db.delete(job)
+        db.commit() 
+
+    return {"message": "Deleted"}
+
+
+# ==========================
+# 🔹 CREATE JOB
+# ==========================
+@router.post("/jobs")
+def add_job(data: JobCreate, db: Session = Depends(get_db)):
+
+    # 1. Create job
+    job = create_job(db, data.source_url)
+
+    # 2. 🔥 IMMEDIATELY PROCESS
+    try:
+        process_job(db, job)
+    except Exception as e:
+        print("Processing failed:", e)
+
+    return job  
+
+
+# ==========================
+# 🔹 PROCESS JOB
+# ==========================
+@router.post("/process/{job_id}")
+def process_job_api(
+    job_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
+    job = db.query(Job).filter(Job.id == job_id).first()
+
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    # only pass job_id (not db, not object)
+    background_tasks.add_task(process_job_background, job_id)
+
+    return {"message": "Job processing started"}
+
+
+@router.get("/jobs")
+def get_admin_jobs(
+    source: str = None,
+    status: str = None,
+    duplicates: bool = None,
+    db: Session = Depends(get_db)
+):
+    query = db.query(Job)
+
+    if source:
+        query = query.filter(Job.source == source)
+
+    if status:
+        query = query.filter(Job.status == status)
+
+    if duplicates is not None:
+        query = query.filter(Job.is_duplicate == duplicates)
+
+    jobs = query.order_by(Job.created_at.desc()).limit(200).all()
+
+    return [
+        {
+            "id": job.id,
+            "title": job.title,
+            "company": job.company,
+            "source": job.source,
+            "status": job.status,
+            "score": job.score,
+            "is_duplicate": job.is_duplicate,
+        }
+        for job in jobs
+    ]
+
+@router.post("/jobs/{job_id}/retry")
+def retry_job(
+    job_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
+    job = db.query(Job).filter(Job.id == job_id).first()
+
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    job.status = "pending"
+    db.commit()
+
+    background_tasks.add_task(process_job_background, job_id)
+
+    return {"message": "Job reprocessing started"}
+
+
+
+@router.get("/analytics/user-activity")
+def user_activity_trends(db: Session = Depends(get_db)):
+    activities = db.query(UserActivity).all()
+
+    result = {
+        "views": 0,
+        "saves": 0,
+        "applies": 0,
+    }
+
+    for activity in activities:
+        if activity.action == "view":
+            result["views"] += 1
+        elif activity.action == "save":
+            result["saves"] += 1
+        elif activity.action == "apply":
+            result["applies"] += 1
+
+    return result
+
+@router.get("/insights")
+def admin_insights(db: Session = Depends(get_db)):
+    total_jobs = db.query(Job).count()
+    failed_jobs = db.query(Job).filter(Job.status == "failed").count()
+
+    # Group by source and count
+    from sqlalchemy import func
+    source_stats = (
+        db.query(Job.source, func.count(Job.id))
+        .group_by(Job.source)
+        .all()
+    )
+
+    return {
+        "total_jobs": total_jobs,
+        "failed_jobs": failed_jobs,
+        "sources": {source if source else "Unknown": count for source, count in source_stats},
+        "message": (
+            "LinkedIn scraper may need attention."
+            if failed_jobs > 0
+            else "System operating normally."
+        )
+    }
+

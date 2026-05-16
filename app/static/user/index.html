@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JobAI — Find Your Dream Job</title>
+  <link rel="stylesheet" href="/static/user/style.css">
+</head>
+<body>
+
+<!-- ── Navbar ── -->
+<nav class="navbar">
+  <a href="/" class="nav-brand">
+    <div class="nav-logo">🚀</div>
+    <span class="nav-wordmark">Job<span>AI</span></span>  
+  </a>
+
+  <div class="nav-links">
+    <button class="nav-link active" onclick="navigate('home')">Home</button>
+    <button class="nav-link" onclick="navigate('recommend')">Recommended</button>
+    <div id="authNav"></div>
+  </div>
+</nav>
+
+<!-- ── Main ── -->
+<div class="container">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-badge">✦ AI-Powered Job Matching</div>
+    <h1>Find Your <span>Dream Job</span><br>Faster Than Ever</h1>
+    <p class="hero-sub">Enter your skills and let our AI curate the best opportunities — or search manually with smart filters.</p>
+  </div>
+
+  <!-- Search Panel -->
+  <div class="search-panel">
+    <div class="search-field">
+      <span class="field-icon">⌕</span>
+      <input id="skills" type="text" placeholder="Skills — e.g. Python, Machine Learning">
+    </div>
+
+    <div class="search-divider"></div>
+
+    <div class="search-field" style="min-width:160px; max-width:200px;">
+      <span class="field-icon">◈</span>
+      <select id="category">
+        <option value="">All Categories</option>
+        <option value="Data Science & AI">Data Science & AI</option>
+        <option value="Frontend">Frontend Development</option>
+        <option value="Software Engineering">Software Engineering</option>
+        <option value="Cloud & DevOps">Cloud & DevOps</option>
+        <option value="Mobile Development">Mobile Development</option>
+        <option value="Design & UX">Design & UX</option>
+        <option value="General IT">General IT</option>
+      </select>
+    </div>
+
+    <div class="search-field" style="min-width:140px; max-width:160px;">
+      <span class="field-icon">↕</span>
+      <select id="sort">
+        <option value="score">Most Relevant</option>
+        <option value="latest">Latest First</option>
+        <option value="title">Title A–Z</option>
+      </select>
+    </div>
+
+    <div class="search-actions">
+      <button class="btn btn-ghost" onclick="searchJobs()">🔍 Search</button>
+      <button class="btn btn-recommend" onclick="loadRecommended()">✨ AI Recommend</button>
+      <button class="btn btn-gold" onclick="loadSavedJobs()">⭐ Saved</button>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div id="status" class="status-pill" style="display:none;">
+      <span class="status-dot"></span>
+      <span id="status-text"></span>
+    </div>
+    <div></div>
+  </div>
+
+  <!-- Loader -->
+  <div id="loader" class="loader hidden">
+    <div class="loader-spinner"></div>
+    <span class="loader-text">Finding the best matches for you…</span>
+  </div>
+
+
+  <!-- Job Guider -->
+  <section class="job-guider-section">
+    <div class="job-guider-card" id="jobGuiderCard">
+      <div class="job-guider-loading">Loading AI career guidance...</div>
+    </div>
+  </section>
+
+  <!-- Jobs -->
+  <div id="jobs" class="jobs-grid"></div>
+
+  <!-- Pagination -->
+  <div class="pagination" style="display:none;">
+    <button class="load-more-btn" onclick="loadMore()">Load More ↓</button>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast">
+  <span class="toast-icon">✓</span>
+  <span id="toast-text"></span>
+</div>
+
+
+<script src="/static/user/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+    "python.defaultInterpreterPath": "d:\\Nexus\\job-ai-search\\venv\\Scripts\\python.exe",
+    "python.analysis.extraPaths": [
+        "d:\\Nexus\\job-ai-search\\venv\\Lib\\site-packages"
+    ],
+    "python.analysis.typeCheckingMode": "basic"
+}
