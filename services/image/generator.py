@@ -26,5 +26,5 @@ def generate_image(job_id, title, company):
     img.save(image_path)
     print("Saving image at:", image_path)
 
-    return f"https://job-guider-admin.onrender.com/static/images/{image_filename}"
+    return f"https://job-guider-ai.onrender.com/static/images/{image_filename}"
 

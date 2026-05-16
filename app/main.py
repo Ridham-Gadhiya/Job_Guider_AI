@@ -37,7 +37,8 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # ─── CORS ─────────────────────────────────────────────────────────────────────
 allowed_origins = [
-    "https://job-guider-admin.onrender.com"
+    "https://job-guider-admin.onrender.com",
+    "https://job-guider-ai.onrender.com"
 ]
 
 # Add production domains when deploying:
