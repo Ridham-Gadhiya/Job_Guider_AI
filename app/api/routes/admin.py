@@ -5,6 +5,7 @@ from app.db.database import get_db
 from app.schemas.job_schema import JobCreate, JobResponse
 from app.models import Job
 from app.models.user_activity import UserActivity
+from app.models.job_analytics import JobAnalytics
 
 router = APIRouter()
 
@@ -12,9 +13,15 @@ router = APIRouter()
 def delete_job(job_id: int, db: Session = Depends(get_db)):
     job = db.query(Job).filter(Job.id == job_id).first()
 
-    if job:
-        db.delete(job)
-        db.commit() 
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    # Delete child rows first to avoid FK constraint violations
+    db.query(UserActivity).filter(UserActivity.job_id == job_id).delete()
+    db.query(JobAnalytics).filter(JobAnalytics.job_id == job_id).delete()
+
+    db.delete(job)
+    db.commit()
 
     return {"message": "Deleted"}
 
