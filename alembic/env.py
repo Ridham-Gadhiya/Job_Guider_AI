@@ -17,6 +17,16 @@ from alembic import context
 # access to the values within the .ini file in use.
 config = context.config
 
+# Override sqlalchemy.url with DATABASE_URL env var if set.
+# This is required for deployments (e.g. Render) where the DB URL
+# is injected at runtime and differs from the local alembic.ini value.
+database_url = os.getenv("DATABASE_URL")
+if database_url:
+    # Render (and some other providers) may supply a postgres:// URI;
+    # SQLAlchemy 1.4+ requires postgresql://
+    database_url = database_url.replace("postgres://", "postgresql://", 1)
+    config.set_main_option("sqlalchemy.url", database_url)
+
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:
