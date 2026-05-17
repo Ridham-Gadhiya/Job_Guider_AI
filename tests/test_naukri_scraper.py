@@ -1,4 +1,6 @@
-from services.scraper.naukri_scraper import NaukriScraper
+import pytest
+
+from services.scraper.naukri_scraper import NaukriScraper, NaukriScraperError
 
 
 def test_parse_naukri_jobposting_json_ld():
@@ -69,3 +71,55 @@ def test_parse_naukri_falls_back_to_visible_markup():
     assert data["location"] == "Pune"
     assert "SQL dashboards" in data["description"]
     assert "Python reporting" in data["description"]
+
+
+def test_parse_naukri_uses_meta_tags_when_visible_markup_is_missing():
+    html = """
+    <html>
+      <head>
+        <meta property="og:title" content="Backend Developer at Widget Labs">
+        <meta name="description" content="Work on Django APIs and cloud services.">
+      </head>
+    </html>
+    """
+
+    data = NaukriScraper()._parse_html(html, "https://www.naukri.com/job-listings-demo")
+
+    assert data["title"] == "Backend Developer at Widget Labs"
+    assert data["description"] == "Work on Django APIs and cloud services."
+
+
+def test_naukri_requires_title_or_description_for_success():
+    data = {
+        "title": "No Title",
+        "company": "Only Company Found",
+        "description": "",
+    }
+
+    assert NaukriScraper()._has_usable_data(data) is False
+
+
+def test_naukri_reports_anti_bot_page_exactly(monkeypatch):
+    scraper = NaukriScraper()
+
+    def blocked_fetch(_url):
+        raise NaukriScraperError(
+            "Naukri served an anti-bot/login page during static fetch (captcha)."
+        )
+
+    def blocked_browser(_url):
+        raise NaukriScraperError(
+            "Naukri served an anti-bot/login page during browser fetch (security check)."
+        )
+
+    monkeypatch.setattr(scraper, "_fetch_html", blocked_fetch)
+    monkeypatch.setattr(scraper, "_fetch_html_with_browser", blocked_browser)
+
+    with pytest.raises(NaukriScraperError) as exc:
+        scraper.scrape("https://www.naukri.com/job-listings-demo")
+
+    message = str(exc.value)
+    assert "static fetch" in message
+    assert "captcha" in message
+    assert "browser fetch" in message
+    assert "security check" in message

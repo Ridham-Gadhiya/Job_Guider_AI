@@ -92,6 +92,7 @@ def get_admin_jobs(
             "source": job.source,
             "status": job.status,
             "error_message": job.error_message,
+            "source_url": job.source_url,
             "score": job.score,
             "is_duplicate": job.is_duplicate,
         }

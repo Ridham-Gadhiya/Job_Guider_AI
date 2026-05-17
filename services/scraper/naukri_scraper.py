@@ -7,30 +7,33 @@ from bs4 import BeautifulSoup
 from services.scraper.base_scraper import BaseScraper
 
 
+class NaukriScraperError(Exception):
+    pass
+
+
 class NaukriScraper(BaseScraper):
     def scrape(self, url: str) -> dict:
-        fetch_error = None
+        errors = []
         data = {}
 
         try:
             html = self._fetch_html(url)
             data = self._parse_html(html, url)
         except Exception as exc:
-            fetch_error = exc
+            errors.append(f"static fetch: {exc}")
 
         if not self._has_usable_data(data):
             try:
                 html = self._fetch_html_with_browser(url)
                 data = self._parse_html(html, url)
             except Exception as exc:
-                fetch_error = exc
+                errors.append(f"browser fetch: {exc}")
 
         if not self._has_usable_data(data):
-            detail = f" Last error: {fetch_error}" if fetch_error else ""
-            raise Exception(
-                "Could not extract job data from Naukri. The page may require "
-                "login, be bot-blocked, or Naukri may have changed its markup."
-                f"{detail}"
+            detail = " | ".join(errors) if errors else "no title or description found"
+            raise NaukriScraperError(
+                "Naukri scrape failed: no usable job title or description was "
+                f"available. Details: {detail}"
             )
 
         return data
@@ -45,10 +48,17 @@ class NaukriScraper(BaseScraper):
             response = requests.get(url, headers=headers, timeout=20)
 
         if response.status_code != 200:
-            raise Exception(f"Naukri returned status code {response.status_code}")
+            raise NaukriScraperError(
+                "Naukri returned HTTP "
+                f"{response.status_code} during static fetch"
+            )
 
-        if self._looks_blocked(response.text):
-            raise Exception("Naukri blocked the request before job content loaded.")
+        block_reason = self._block_reason(response.text)
+        if block_reason:
+            raise NaukriScraperError(
+                "Naukri served an anti-bot/login page during static fetch "
+                f"({block_reason})."
+            )
 
         return response.text
 
@@ -58,10 +68,14 @@ class NaukriScraper(BaseScraper):
         with SB(uc=True, headless2=True, incognito=True) as sb:
             sb.uc_open_with_reconnect(url, 4)
             sb.sleep(4)
-            title = sb.get_title().lower()
+            title = sb.get_title()
 
-            if self._looks_blocked(title):
-                raise Exception("Naukri blocked the browser request.")
+            block_reason = self._block_reason(title)
+            if block_reason:
+                raise NaukriScraperError(
+                    "Naukri served an anti-bot/login page during browser fetch "
+                    f"({block_reason})."
+                )
 
             return sb.get_page_source()
 
@@ -69,7 +83,14 @@ class NaukriScraper(BaseScraper):
         soup = BeautifulSoup(html or "", "html.parser")
 
         structured = self._extract_structured_data(soup)
-        title = structured.get("title") or self._text_first(
+        title = structured.get("title") or self._meta_content(
+            soup,
+            [
+                {"property": "og:title"},
+                {"name": "title"},
+                {"name": "twitter:title"},
+            ],
+        ) or self._text_first(
             soup,
             [
                 "h1",
@@ -88,7 +109,14 @@ class NaukriScraper(BaseScraper):
                 '[class*="jd-header-comp-name"]',
             ],
         )
-        description = structured.get("description") or self._text_first(
+        description = structured.get("description") or self._meta_content(
+            soup,
+            [
+                {"property": "og:description"},
+                {"name": "description"},
+                {"name": "twitter:description"},
+            ],
+        ) or self._text_first(
             soup,
             [
                 ".dang-inner-html",
@@ -227,6 +255,15 @@ class NaukriScraper(BaseScraper):
 
         return None
 
+    def _meta_content(self, soup: BeautifulSoup, attrs_list: list[dict]) -> str | None:
+        for attrs in attrs_list:
+            tag = soup.find("meta", attrs=attrs)
+            text = self._clean_text(tag.get("content") if tag else None)
+            if text:
+                return text
+
+        return None
+
     def _clean_text(self, value, separator: str = " ") -> str | None:
         if value is None:
             return None
@@ -240,23 +277,25 @@ class NaukriScraper(BaseScraper):
         company = data.get("company")
         description = data.get("description")
 
-        return bool(
-            title not in (None, "", "No Title")
-            or company not in (None, "", "No Company")
-            or description
-        )
+        return bool(title not in (None, "", "No Title") or description)
 
-    def _looks_blocked(self, html_or_title: str) -> bool:
+    def _block_reason(self, html_or_title: str) -> str | None:
         value = (html_or_title or "").lower()
-        return any(
-            marker in value
-            for marker in (
-                "access denied",
-                "captcha",
-                "security check",
-                "just a moment",
-            )
-        )
+        markers = {
+            "access denied": "access denied",
+            "captcha": "captcha",
+            "security check": "security check",
+            "just a moment": "challenge page",
+            "login/register": "login wall",
+            "login to apply": "login wall",
+            "please verify": "verification page",
+        }
+
+        for marker, reason in markers.items():
+            if marker in value:
+                return reason
+
+        return None
 
     def _headers(self) -> dict:
         return {
