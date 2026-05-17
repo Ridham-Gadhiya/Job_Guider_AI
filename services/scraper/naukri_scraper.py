@@ -1,94 +1,63 @@
-from seleniumbase import SB
+import requests
 from bs4 import BeautifulSoup
 from services.scraper.base_scraper import BaseScraper
 
 
 class NaukriScraper(BaseScraper):
-
-    def clean_text(self, text: str) -> str:
-        return " ".join(text.split())
-
     def scrape(self, url: str) -> dict:
-        html = ""  # Initialize before block so it's always in scope
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            ),
+            "Accept-Language": "en-US,en;q=0.9",
+        }
 
-        # FIX: Use headless2 (--headless=new) — headless=False breaks on servers
-        # FIX: Add incognito and uc=True for better bot-detection bypass
-        with SB(uc=True, headless2=True, incognito=True) as sb:
-            try:
-                sb.uc_open_with_reconnect(url, 4)
+        response = requests.get(url, headers=headers, timeout=20)
 
-                # Wait for React/JS to hydrate page content
-                sb.sleep(3)
+        if response.status_code != 200:
+            raise Exception(
+                f"Naukri returned status code {response.status_code}"
+            )
 
-                # Wait for the job title to appear (proves page rendered)
-                try:
-                    sb.wait_for_element_present("h1", timeout=12)
-                except Exception:
-                    pass  # Continue even if h1 doesn't appear
+        soup = BeautifulSoup(response.text, "html.parser")
 
-                # Detect bot-block pages
-                page_title = sb.get_title().lower()
-                if any(k in page_title for k in ("blocked", "security check", "just a moment", "access denied", "robot")):
-                    raise Exception(
-                        "Naukri blocked the request. "
-                        "Try rotating your IP or waiting before retrying."
-                    )
-
-                html = sb.get_page_source()
-
-            except Exception as e:
-                raise Exception(f"Failed to fetch Naukri page: {e}")
-
-        if not html:
-            raise Exception("No HTML retrieved from Naukri page.")
-
-        soup = BeautifulSoup(html, "html.parser")
-
-        # -------------------------
-        # TITLE
-        # -------------------------
-        title = (
-            soup.find("h1", {"class": lambda c: c and "title" in c.lower()})
+        # Title
+        title_tag = (
+            soup.find("h1", class_="styles_jd-header-title__rZwM1")
             or soup.find("h1")
         )
 
-        # -------------------------
-        # COMPANY
-        # FIX: company_tag fallback was shadowing the first find, causing NameError
-        # when company_tag is None. Use a clean priority chain.
-        # -------------------------
+        # Company
         company_tag = (
-            soup.find("a", {"class": "comp-name"})
-            or soup.find("a", {"class": lambda c: c and "company" in c.lower()})
-            or soup.find("a", title=lambda t: t and "careers" in t.lower())
-            or soup.find("span", {"class": lambda c: c and "company" in c.lower()})
-            or soup.find("div", {"class": lambda c: c and "company" in c.lower()})
+            soup.find("a", class_="comp-name")
+            or soup.find("span", class_="styles_jd-header-comp-name__MvqAI")
         )
 
-        # -------------------------
-        # DESCRIPTION
-        # FIX: "dang-inner-html" is Naukri's stable class for description innerHTML
-        # FIX: soup.find("div", string=...) only matches divs with direct text —
-        #      almost never works for nested HTML. Use .get_text() checks instead.
-        # -------------------------
-        desc_tag = (
-            soup.find("div", {"class": "dang-inner-html"})
-            or soup.find("div", {"class": lambda c: c and "description" in c.lower()})
-            or soup.find("section", {"class": lambda c: c and "description" in c.lower()})
+        # Description
+        description_tag = (
+            soup.find("div", class_="dang-inner-html")
+            or soup.find("section")
         )
 
-        # If still not found, grab the largest div by text length as fallback
-        if not desc_tag:
-            all_divs = soup.find_all("div")
-            desc_tag = max(
-                (d for d in all_divs if d.get_text(strip=True)),
-                key=lambda d: len(d.get_text(strip=True)),
-                default=None,
+        if not title_tag and not description_tag:
+            raise Exception(
+                "Could not extract job data. Naukri may have blocked the request."
             )
 
         return {
-            "title": title.get_text(strip=True) if title else "No Title",
-            "company": company_tag.get_text(strip=True) if company_tag else "No Company",
-            "description": self.clean_text(desc_tag.get_text(separator=" ", strip=True)) if desc_tag else "",
+            "title": (
+                title_tag.get_text(strip=True)
+                if title_tag else "No Title"
+            ),
+            "company": (
+                company_tag.get_text(strip=True)
+                if company_tag else "No Company"
+            ),
+            "description": (
+                description_tag.get_text(separator="\n", strip=True)
+                if description_tag else "No Description"
+            ),
             "source_url": url,
         }
