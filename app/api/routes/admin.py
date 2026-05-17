@@ -16,9 +16,9 @@ def delete_job(job_id: int, db: Session = Depends(get_db)):
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    # Delete child rows first to avoid FK constraint violations
-    db.query(UserActivity).filter(UserActivity.job_id == job_id).delete()
+    # Delete FK children first to avoid constraint violations
     db.query(JobAnalytics).filter(JobAnalytics.job_id == job_id).delete()
+    db.query(UserActivity).filter(UserActivity.job_id == job_id).delete()
 
     db.delete(job)
     db.commit()
@@ -91,9 +91,9 @@ def get_admin_jobs(
             "company": job.company,
             "source": job.source,
             "status": job.status,
+            "error_message": job.error_message,
             "score": job.score,
             "is_duplicate": job.is_duplicate,
-            "error_message": job.error_message,  # ← now visible for FAILED jobs
         }
         for job in jobs
     ]

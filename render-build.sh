@@ -1,11 +1,13 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
+# exit on error
 set -o errexit
 
-pip install --upgrade pip
+# Install Python dependencies
 pip install -r requirements.txt
 
-# Install Chrome and ChromeDriver for SeleniumBase
-python -m seleniumbase install chromedriver
+# Download Spacy model
+python -m spacy download en_core_web_sm
 
-# Run database migrations
+# Run database migrations on every deploy
 alembic upgrade head
+

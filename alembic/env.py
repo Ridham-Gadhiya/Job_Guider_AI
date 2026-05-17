@@ -6,6 +6,8 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 from app.db.database import Base
 from app.models.job import Job
+from app.models.job_analytics import JobAnalytics
+from app.models.user_activity import UserActivity
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 

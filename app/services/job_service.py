@@ -54,7 +54,6 @@ def process_job(db, job):
         job.company = data.get("company", "No Company")
         job.description = data.get("description", "")
 
-        # Guard: if scraper returned placeholder data, treat as failed
         if job.title in ("No Title", "") and job.company in ("No Company", "") and not job.description:
             raise Exception(
                 "Scraper returned empty data. The page may require login, "
@@ -146,10 +145,14 @@ def process_job_background(job_id: int):
     except Exception as e:
         print(f"[process_job_background] FAILED for job_id={job_id}: {e}")
         try:
-            job.status = "failed"
-            job.error_message = str(e)  # ← store real error for admin panel
-            track_job_processing(db, job, "failed")
-            db.commit()
+            # Re-query job in case it went out of scope
+            if job is None:
+                job = db.query(Job).filter(Job.id == job_id).first()
+            if job:
+                job.status = "failed"
+                job.error_message = str(e)
+                track_job_processing(db, job, "failed")
+                db.commit()
         except Exception as inner:
             print(f"[process_job_background] Could not update job status: {inner}")
 
@@ -255,14 +258,9 @@ def process_job_task(job_id: int):
         job.status = "processing"
         db.commit()
 
-        # ------------------------------------------------------------------
-        # Execute actual job processing
+        # Execute actual job processing (handles its own status + commit)
         process_job(db, job)
         # ------------------------------------------------------------------
-
-        # Mark as completed
-        job.status = "completed"
-        db.commit()
 
         logger.info(
             f"Job processing completed successfully for job_id={job_id}"

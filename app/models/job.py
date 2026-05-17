@@ -22,9 +22,9 @@ class Job(Base):
     source_url = Column(String, nullable=False)
 
     status = Column(String, default="pending")  # pending, processing, completed, failed
+    error_message = Column(Text, nullable=True)  # stores last failure reason
     score = Column(Integer, default=0)
     is_duplicate = Column(Boolean, default=False)
-    error_message = Column(Text, nullable=True)  # stores scraper/processing error
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -44,9 +44,9 @@ class Job(Base):
             "image_url": self.image_url,
             "source_url": self.source_url,
             "status": self.status,
+            "error_message": self.error_message,
             "score": self.score,
             "is_duplicate": self.is_duplicate,
-            "error_message": self.error_message,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
 
