@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# exit on error
 set -o errexit
 
-# Install Python dependencies
+pip install --upgrade pip
 pip install -r requirements.txt
 
-# Download Spacy model
-python -m spacy download en_core_web_sm
+# Install Chrome/Chromedriver
+python -m seleniumbase install chromedriver
 
-# Run database migrations on every deploy
+# Run all database migrations
 alembic upgrade head
-
