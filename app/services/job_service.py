@@ -50,9 +50,16 @@ def process_job(db, job):
         scraper = get_scraper(job.source_url)
         data = scraper.scrape(job.source_url)
 
-        job.title = data["title"]
-        job.company = data["company"]
-        job.description = data["description"]
+        job.title = data.get("title", "No Title")
+        job.company = data.get("company", "No Company")
+        job.description = data.get("description", "")
+
+        # Guard: if scraper returned placeholder data, treat as failed
+        if job.title in ("No Title", "") and job.company in ("No Company", "") and not job.description:
+            raise Exception(
+                "Scraper returned empty data. The page may require login, "
+                "be bot-blocked, or the URL is invalid."
+            )
 
         if is_duplicate_job(db, job.title, job.company):
             job.is_duplicate = True
@@ -71,13 +78,6 @@ def process_job(db, job):
         # SOURCE
         job.source = extract_source(job.source_url)
 
-        print("DEBUG SCORE INPUT →", {
-            "skills": job.skills,
-            "desc_len": len(job.description) if job.description else 0,
-            "created_at": job.created_at,
-            "duplicate": job.is_duplicate
-        })
-        
         job.score = calculate_job_score(job)
         print("FINAL SCORE:", job.score)
 
@@ -85,11 +85,13 @@ def process_job(db, job):
         job.image_url = generate_image(job.id, job.title, job.company)
 
         job.status = "completed"
+        job.error_message = None  # clear any previous error
         track_job_processing(db, job, "success")
 
     except Exception as e:
         job.status = "failed"
-        print("Processing error:", e)
+        job.error_message = str(e)  # ← store real error for admin panel
+        print(f"[process_job] FAILED for {job.source_url}: {e}")
         track_job_processing(db, job, "failed")
 
     db.commit()
@@ -109,32 +111,47 @@ def process_job_background(job_id: int):
 
         scraper = get_scraper(job.source_url)
         job_data = scraper.scrape(job.source_url)
-        nlp_data = process_text(job_data.get("description", ""))
 
-        job.title = job_data.get("title")
-        job.company = job_data.get("company")
-        job.description = job_data.get("description")
+        title = job_data.get("title", "No Title")
+        company = job_data.get("company", "No Company")
+        description = job_data.get("description", "")
 
-        skills = nlp_data.get("skills", [])
-        job.skills = ", ".join(skills) 
+        # Guard: empty data = failed scrape (login wall, bot block, bad URL)
+        if title in ("No Title", "") and company in ("No Company", "") and not description:
+            raise Exception(
+                "Scraper returned empty data. The page may require login, "
+                "be bot-blocked, or the URL is invalid."
+            )
+
+        job.title = title
+        job.company = company
+        job.description = description
+
+        nlp_data = process_text(description)
+        skills = nlp_data.get("skills", []) or ["general"]
+        job.skills = ", ".join(skills)
         job.summary = nlp_data.get("summary")
         job.category = nlp_data.get("category")
 
         job.source = extract_source(job.source_url)
-
         job.score = calculate_job_score(job)
         print("FINAL SCORE:", job.score)
 
         job.status = "completed"
+        job.error_message = None  # clear previous error
         track_job_processing(db, job, "success")
 
         db.commit()
 
     except Exception as e:
-        print("Processing error:", str(e))
-        job.status = "failed"
-        track_job_processing(db, job, "failed")
-        db.commit()
+        print(f"[process_job_background] FAILED for job_id={job_id}: {e}")
+        try:
+            job.status = "failed"
+            job.error_message = str(e)  # ← store real error for admin panel
+            track_job_processing(db, job, "failed")
+            db.commit()
+        except Exception as inner:
+            print(f"[process_job_background] Could not update job status: {inner}")
 
     finally:
         db.close()

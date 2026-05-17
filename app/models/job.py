@@ -24,6 +24,7 @@ class Job(Base):
     status = Column(String, default="pending")  # pending, processing, completed, failed
     score = Column(Integer, default=0)
     is_duplicate = Column(Boolean, default=False)
+    error_message = Column(Text, nullable=True)  # stores scraper/processing error
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -45,6 +46,7 @@ class Job(Base):
             "status": self.status,
             "score": self.score,
             "is_duplicate": self.is_duplicate,
+            "error_message": self.error_message,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
 

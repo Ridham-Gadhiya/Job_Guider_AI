@@ -93,6 +93,7 @@ def get_admin_jobs(
             "status": job.status,
             "score": job.score,
             "is_duplicate": job.is_duplicate,
+            "error_message": job.error_message,  # ← now visible for FAILED jobs
         }
         for job in jobs
     ]
