@@ -1,0 +1,67 @@
+import pytest
+
+from services.scraper.indeed_scraper import IndeedScraper, IndeedScraperError
+
+
+def test_parse_indeed_visible_markup():
+    html = """
+    <html>
+      <body>
+        <h1 data-testid="simpleHeader">Python Developer</h1>
+        <div data-testid="inlineHeader-companyName">Acme Tech</div>
+        <div id="jobDescriptionText">
+          Build APIs with FastAPI.
+        </div>
+      </body>
+    </html>
+    """
+
+    data = IndeedScraper()._parse_html(html)
+
+    assert data["title"] == "Python Developer"
+    assert data["company"] == "Acme Tech"
+    assert data["description"] == "Build APIs with FastAPI."
+
+
+def test_indeed_browser_fallback_is_disabled_by_default(monkeypatch):
+    scraper = IndeedScraper()
+    monkeypatch.delenv("ENABLE_BROWSER_SCRAPER", raising=False)
+
+    def blocked_fetch(_url):
+        raise IndeedScraperError(
+            "Indeed served an anti-bot page during static fetch (captcha)."
+        )
+
+    def browser_should_not_run(_url):
+        raise AssertionError("browser fallback should be opt-in")
+
+    monkeypatch.setattr(scraper, "_fetch_html", blocked_fetch)
+    monkeypatch.setattr(scraper, "_fetch_html_with_browser", browser_should_not_run)
+
+    with pytest.raises(IndeedScraperError) as exc:
+        scraper.scrape("https://in.indeed.com/viewjob?jk=demo")
+
+    message = str(exc.value)
+    assert "captcha" in message
+    assert "browser fetch: disabled" in message
+
+
+def test_indeed_reports_missing_chrome_clearly(monkeypatch):
+    scraper = IndeedScraper()
+    monkeypatch.setenv("ENABLE_BROWSER_SCRAPER", "true")
+
+    def empty_fetch(_url):
+        return "<html><body>No job content</body></html>"
+
+    def missing_chrome(_url):
+        raise Exception("Chrome not found! Install it first!")
+
+    monkeypatch.setattr(scraper, "_fetch_html", empty_fetch)
+    monkeypatch.setattr(scraper, "_fetch_html_with_browser", missing_chrome)
+
+    with pytest.raises(IndeedScraperError) as exc:
+        scraper.scrape("https://in.indeed.com/viewjob?jk=demo")
+
+    message = str(exc.value)
+    assert "Chrome not found" in message
+    assert "ENABLE_BROWSER_SCRAPER=false" in message

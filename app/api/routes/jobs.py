@@ -39,7 +39,7 @@ def apply_job(job_id: int, db: Session = Depends(get_db)):
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    return RedirectResponse(url=job.source_url)
+    return RedirectResponse(url=str(job.source_url))
 
 
 # ✅ DEBUG

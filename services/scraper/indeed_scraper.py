@@ -1,63 +1,107 @@
-from seleniumbase import SB
+import os
+
+import cloudscraper
+import requests
 from bs4 import BeautifulSoup
 from services.scraper.base_scraper import BaseScraper
 
 
+class IndeedScraperError(Exception):
+    pass
+
+
 class IndeedScraper(BaseScraper):
     def scrape(self, url: str) -> dict:
-        html = ""  # FIX #2: initialize before try/with block
+        errors = []
+        data = {}
 
-        # FIX #1: Use headless2 instead of headless — far less detectable by Cloudflare
-        with SB(uc=True, headless2=True, incognito=True) as sb:
+        try:
+            html = self._fetch_html(url)
+            data = self._parse_html(html)
+        except Exception as exc:
+            errors.append(f"static fetch: {exc}")
+
+        if not self._has_usable_data(data) and self._browser_fallback_enabled():
             try:
-                sb.uc_open_with_reconnect(url, 4)
+                html = self._fetch_html_with_browser(url)
+                data = self._parse_html(html)
+            except Exception as exc:
+                errors.append(f"browser fetch: {self._friendly_browser_error(exc)}")
+        elif not self._has_usable_data(data):
+            errors.append(
+                "browser fetch: disabled. Set ENABLE_BROWSER_SCRAPER=true only "
+                "after Chrome is installed on the host."
+            )
 
-                # FIX #4: Wait for React to finish rendering job content
-                sb.sleep(3)
+        if not self._has_usable_data(data):
+            detail = " | ".join(errors) if errors else "no title or description found"
+            raise IndeedScraperError(
+                "Indeed scrape failed: no usable job title or description was "
+                f"available. Details: {detail}"
+            )
 
-                # Try to wait for the description div to appear
-                try:
-                    sb.wait_for_element_present(
-                        'div[id="jobDescriptionText"]', timeout=10
-                    )
-                except Exception:
-                    pass  # Element may not exist on all pages, proceed anyway
+        return data
 
-                # Check for Cloudflare block
-                title_lower = sb.get_title().lower()
-                if "blocked" in title_lower or "security check" in title_lower or "just a moment" in title_lower:
-                    raise Exception(
-                        "Access Denied: Cloudflare blocked the request. "
-                        "Try using headless=False, a residential proxy, or wait before retrying."
-                    )
+    def _fetch_html(self, url: str) -> str:
+        headers = self._headers()
+        scraper = cloudscraper.create_scraper()
 
-                html = sb.get_page_source()
+        try:
+            response = scraper.get(url, headers=headers, timeout=20)
+        except Exception:
+            response = requests.get(url, headers=headers, timeout=20)
 
-            except Exception as e:
-                raise Exception(f"Failed to fetch Indeed page: {e}")
+        if response.status_code != 200:
+            raise IndeedScraperError(
+                f"Indeed returned HTTP {response.status_code} during static fetch"
+            )
 
-        if not html:
-            raise Exception("No HTML retrieved from Indeed page.")
+        block_reason = self._block_reason(response.text)
+        if block_reason:
+            raise IndeedScraperError(
+                "Indeed served an anti-bot page during static fetch "
+                f"({block_reason})."
+            )
 
-        # Parse the fully-rendered HTML
-        soup = BeautifulSoup(html, "html.parser")
+        return response.text
 
-        # FIX #3: Use more robust selectors + data-testid attributes
-        # Title
+    def _fetch_html_with_browser(self, url: str) -> str:
+        from seleniumbase import SB
+
+        with SB(uc=True, headless2=True, incognito=True, cft=True) as sb:
+            sb.uc_open_with_reconnect(url, 4)
+            sb.sleep(3)
+
+            try:
+                sb.wait_for_element_present(
+                    'div[id="jobDescriptionText"]', timeout=10
+                )
+            except Exception:
+                pass
+
+            title = sb.get_title()
+            block_reason = self._block_reason(title)
+            if block_reason:
+                raise IndeedScraperError(
+                    "Indeed served an anti-bot page during browser fetch "
+                    f"({block_reason})."
+                )
+
+            return sb.get_page_source()
+
+    def _parse_html(self, html: str) -> dict:
+        soup = BeautifulSoup(html or "", "html.parser")
+
         title = (
-            soup.find("h1", {"data-testid": "simpleHeader"})         # newer Indeed
+            soup.find("h1", {"data-testid": "simpleHeader"})
             or soup.find("h1", {"class": lambda c: c and "jobsearch" in c})
             or soup.find("h1")
         )
-
-        # Company — use data-testid which is more stable than random CSS classes
         company = (
             soup.find("div", {"data-testid": "inlineHeader-companyName"})
             or soup.find("div", {"data-company-name": True})
             or soup.find("a", {"data-testid": "company-name"})
         )
-
-        # Description — id is still most reliable, but fall back to class patterns
         description = (
             soup.find("div", {"id": "jobDescriptionText"})
             or soup.find("div", {"class": lambda c: c and "jobDescription" in c})
@@ -66,5 +110,62 @@ class IndeedScraper(BaseScraper):
         return {
             "title": title.get_text(strip=True) if title else "No Title",
             "company": company.get_text(strip=True) if company else "No Company",
-            "description": description.get_text(separator="\n", strip=True) if description else "",
+            "description": (
+                description.get_text(separator="\n", strip=True)
+                if description
+                else ""
+            ),
+        }
+
+    def _browser_fallback_enabled(self) -> bool:
+        return os.getenv("ENABLE_BROWSER_SCRAPER", "false").lower() == "true"
+
+    def _has_usable_data(self, data: dict) -> bool:
+        title = data.get("title")
+        description = data.get("description")
+
+        return bool(title not in (None, "", "No Title") or description)
+
+    def _block_reason(self, html_or_title: str) -> str | None:
+        value = (html_or_title or "").lower()
+        markers = {
+            "access denied": "access denied",
+            "captcha": "captcha",
+            "security check": "security check",
+            "just a moment": "challenge page",
+            "blocked": "blocked request",
+            "please verify": "verification page",
+        }
+
+        for marker, reason in markers.items():
+            if marker in value:
+                return reason
+
+        return None
+
+    def _friendly_browser_error(self, exc: Exception) -> str:
+        message = str(exc)
+        if "chrome not found" in message.lower():
+            return (
+                "Chrome not found. Install Chrome/Chromium on the host, or keep "
+                "ENABLE_BROWSER_SCRAPER=false to use static scraping only."
+            )
+
+        return message
+
+    def _headers(self) -> dict:
+        return {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            ),
+            "Accept": (
+                "text/html,application/xhtml+xml,application/xml;q=0.9,"
+                "image/avif,image/webp,*/*;q=0.8"
+            ),
+            "Accept-Language": "en-US,en;q=0.9",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+            "Referer": "https://in.indeed.com/",
         }
