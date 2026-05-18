@@ -1,11 +1,18 @@
 import json
 import os
 import re
+import time
+import random
 
-import cloudscraper
-import requests
 from bs4 import BeautifulSoup
 from services.scraper.base_scraper import BaseScraper
+
+try:
+    from curl_cffi import requests as cffi_requests
+    _CURL_CFFI_AVAILABLE = True
+except ImportError:
+    import requests as cffi_requests  # fallback — no TLS impersonation
+    _CURL_CFFI_AVAILABLE = False
 
 
 class NaukriScraperError(Exception):
@@ -44,29 +51,63 @@ class NaukriScraper(BaseScraper):
 
         return data
 
+    # curl_cffi impersonation targets — rotate across Chrome versions
+    # Must match targets supported by curl_cffi 0.7.4 (chrome99..chrome124)
+    _IMPERSONATE_TARGETS = ["chrome124", "chrome120", "chrome119", "chrome116"]
+
     def _fetch_html(self, url: str) -> str:
-        headers = self._headers()
-        scraper = cloudscraper.create_scraper()
+        """
+        Uses curl_cffi to impersonate a real Chrome TLS/HTTP2 fingerprint,
+        which bypasses Naukri's Cloudflare bot-detection without a headless
+        browser. Falls back to plain requests if curl_cffi is unavailable.
+        """
+        last_error: Exception | None = None
 
-        try:
-            response = scraper.get(url, headers=headers, timeout=20)
-        except Exception:
-            response = requests.get(url, headers=headers, timeout=20)
+        targets = list(self._IMPERSONATE_TARGETS)
+        random.shuffle(targets)          # vary order across retries
 
-        if response.status_code != 200:
-            raise NaukriScraperError(
-                "Naukri returned HTTP "
-                f"{response.status_code} during static fetch"
-            )
+        for impersonate in targets:
+            try:
+                response = self._do_request(url, impersonate)
+            except Exception as exc:
+                last_error = exc
+                time.sleep(0.5)
+                continue
 
-        block_reason = self._block_reason(response.text)
-        if block_reason:
-            raise NaukriScraperError(
-                "Naukri served an anti-bot/login page during static fetch "
-                f"({block_reason})."
-            )
+            if response.status_code != 200:
+                last_error = NaukriScraperError(
+                    f"Naukri returned HTTP {response.status_code} "
+                    f"(impersonate={impersonate})"
+                )
+                time.sleep(0.5)
+                continue
 
-        return response.text
+            block_reason = self._block_reason(response.text)
+            if block_reason:
+                last_error = NaukriScraperError(
+                    "Naukri served an anti-bot/login page during static fetch "
+                    f"({block_reason})."
+                )
+                time.sleep(1)
+                continue
+
+            return response.text  # success
+
+        raise last_error or NaukriScraperError(
+            "Naukri static fetch failed after all retries."
+        )
+
+    def _do_request(self, url: str, impersonate: str):
+        """Fire a single GET with curl_cffi (TLS impersonation) or plain requests."""
+        headers = self._headers(impersonate)
+
+        if _CURL_CFFI_AVAILABLE:
+            session = cffi_requests.Session(impersonate=impersonate)
+            return session.get(url, headers=headers, timeout=25)
+
+        # Plain-requests fallback (no TLS impersonation)
+        import requests as _requests
+        return _requests.get(url, headers=headers, timeout=25)
 
     def _fetch_html_with_browser(self, url: str) -> str:
         from seleniumbase import SB
@@ -86,6 +127,10 @@ class NaukriScraper(BaseScraper):
             return sb.get_page_source()
 
     def _browser_fallback_enabled(self) -> bool:
+        # Automatically enable browser fallback locally (when not on Render)
+        # since Chrome is fully functional and memory is sufficient.
+        if not os.getenv("RENDER"):
+            return True
         return os.getenv("ENABLE_BROWSER_SCRAPER", "false").lower() == "true"
 
     def _parse_html(self, html: str, url: str) -> dict:
@@ -150,6 +195,24 @@ class NaukriScraper(BaseScraper):
                 '[class*="sal"]',
             ],
         )
+
+        # Clean up any leftover list-like formatting, brackets, or isolated dashes
+        if location:
+            # Remove brackets, single quotes, double quotes
+            location = re.sub(r"[\[\]'\"`]", "", location)
+            # Remove isolated dashes
+            location = re.sub(r"\s*-\s*$", "", location)
+            location = re.sub(r"^\s*-\s*", "", location)
+            # Remove duplicate locations joined together
+            parts = [p.strip() for p in location.split(",") if p.strip()]
+            seen = set()
+            unique_parts = []
+            for p in parts:
+                p_lower = p.lower()
+                if p_lower not in seen and p_lower != "-":
+                    seen.add(p_lower)
+                    unique_parts.append(p)
+            location = ", ".join(unique_parts) or None
 
         return {
             "title": title or "No Title",
@@ -276,6 +339,9 @@ class NaukriScraper(BaseScraper):
     def _clean_text(self, value, separator: str = " ") -> str | None:
         if value is None:
             return None
+        if isinstance(value, list):
+            parts = [self._clean_text(item, separator=separator) for item in value]
+            return separator.join(p for p in parts if p) or None
 
         text = BeautifulSoup(str(value), "html.parser").get_text(separator=separator)
         text = re.sub(r"\s+", " ", text).strip()
@@ -292,7 +358,6 @@ class NaukriScraper(BaseScraper):
         value = (html_or_title or "").lower()
         markers = {
             "access denied": "access denied",
-            "captcha": "captcha",
             "security check": "security check",
             "just a moment": "challenge page",
             "login/register": "login wall",
@@ -304,21 +369,49 @@ class NaukriScraper(BaseScraper):
             if marker in value:
                 return reason
 
+        # Avoid matching '"showCaptcha":false' / '"showcaptcha":false' as a block marker
+        if "captcha" in value:
+            norm = value.replace(" ", "").replace("\n", "").replace("\r", "")
+            if '"showcaptcha":false' in norm and '"showcaptcha":true' not in norm:
+                pass
+            else:
+                return "captcha"
+
         return None
 
-    def _headers(self) -> dict:
+    # Map impersonation target → approximate Chrome major version for UA string
+    _UA_MAP = {
+        "chrome124": "124.0.0.0",
+        "chrome120": "120.0.0.0",
+        "chrome119": "119.0.0.0",
+        "chrome116": "116.0.0.0",
+    }
+
+    def _headers(self, impersonate: str = "chrome124") -> dict:
+        chrome_ver = self._UA_MAP.get(impersonate, "124.0.0.0")
+        major = chrome_ver.split(".")[0]
         return {
             "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/124.0.0.0 Safari/537.36"
+                f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                f"AppleWebKit/537.36 (KHTML, like Gecko) "
+                f"Chrome/{chrome_ver} Safari/537.36"
             ),
             "Accept": (
                 "text/html,application/xhtml+xml,application/xml;q=0.9,"
-                "image/avif,image/webp,*/*;q=0.8"
+                "image/avif,image/webp,image/apng,*/*;q=0.8,"
+                "application/signed-exchange;v=b3;q=0.7"
             ),
-            "Accept-Language": "en-US,en;q=0.9",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
+            "Accept-Language": "en-IN,en-GB;q=0.9,en-US;q=0.8,en;q=0.7",
+            "Accept-Encoding": "gzip, deflate, br",
+            "Cache-Control": "max-age=0",
+            "Upgrade-Insecure-Requests": "1",
+            "Sec-Fetch-Dest": "document",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "none",
+            "Sec-Fetch-User": "?1",
+            "Sec-Ch-Ua": f'"Chromium";v="{major}", "Google Chrome";v="{major}", "Not-A.Brand";v="99"',
+            "Sec-Ch-Ua-Mobile": "?0",
+            "Sec-Ch-Ua-Platform": '"Windows"',
             "Referer": "https://www.naukri.com/",
+            "DNT": "1",
         }

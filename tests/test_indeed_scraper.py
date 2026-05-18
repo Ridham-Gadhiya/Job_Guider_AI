@@ -25,7 +25,7 @@ def test_parse_indeed_visible_markup():
 
 def test_indeed_browser_fallback_is_disabled_by_default(monkeypatch):
     scraper = IndeedScraper()
-    monkeypatch.delenv("ENABLE_BROWSER_SCRAPER", raising=False)
+    monkeypatch.setenv("ENABLE_BROWSER_SCRAPER", "false")
 
     def blocked_fetch(_url):
         raise IndeedScraperError(
@@ -44,6 +44,22 @@ def test_indeed_browser_fallback_is_disabled_by_default(monkeypatch):
     message = str(exc.value)
     assert "captcha" in message
     assert "browser fetch: disabled" in message
+
+
+def test_indeed_browser_fallback_auto_uses_detected_chrome(monkeypatch):
+    scraper = IndeedScraper()
+    monkeypatch.delenv("ENABLE_BROWSER_SCRAPER", raising=False)
+    monkeypatch.setattr(scraper, "_has_usable_browser", lambda: True)
+
+    assert scraper._browser_fallback_enabled() is True
+
+
+def test_indeed_browser_fallback_auto_skips_missing_chrome(monkeypatch):
+    scraper = IndeedScraper()
+    monkeypatch.delenv("ENABLE_BROWSER_SCRAPER", raising=False)
+    monkeypatch.setattr(scraper, "_has_usable_browser", lambda: False)
+
+    assert scraper._browser_fallback_enabled() is False
 
 
 def test_indeed_reports_missing_chrome_clearly(monkeypatch):

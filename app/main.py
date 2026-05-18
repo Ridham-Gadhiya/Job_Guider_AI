@@ -13,7 +13,8 @@ from app.db.database import Base, engine
 import app.models  # noqa: F401 — ensures all models are registered before create_all
 
 # ─── Create DB tables ────────────────────────────────────────────────────────
-Base.metadata.create_all(bind=engine)
+if settings.AUTO_CREATE_TABLES:
+    Base.metadata.create_all(bind=engine)
 
 # ─── App factory ─────────────────────────────────────────────────────────────
 if settings.is_production:
@@ -43,6 +44,7 @@ allowed_origins = [
     "http://localhost:8000",
     "http://127.0.0.1:5500",
     "http://localhost:5500",
+    "http://127.0.0.1:3000",
 ]
 
 # Add production domains when deploying:

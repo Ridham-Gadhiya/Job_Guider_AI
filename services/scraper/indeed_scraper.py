@@ -1,4 +1,6 @@
 import os
+import shutil
+from pathlib import Path
 
 import cloudscraper
 import requests
@@ -123,7 +125,38 @@ class IndeedScraper(BaseScraper):
         }
 
     def _browser_fallback_enabled(self) -> bool:
-        return os.getenv("ENABLE_BROWSER_SCRAPER", "false").lower() == "true"
+        value = os.getenv("ENABLE_BROWSER_SCRAPER", "auto").lower()
+        if value in {"1", "true", "yes", "on"}:
+            return True
+
+        if value in {"0", "false", "no", "off"}:
+            return False
+
+        return self._has_usable_browser()
+
+    def _has_usable_browser(self) -> bool:
+        executables = [
+            "chrome",
+            "chrome.exe",
+            "chromium",
+            "chromium.exe",
+            "google-chrome",
+            "google-chrome-stable",
+        ]
+        if any(shutil.which(name) for name in executables):
+            return True
+
+        local_app_data = os.getenv("LOCALAPPDATA")
+        candidates = [
+            Path("C:/Program Files/Google/Chrome/Application/chrome.exe"),
+            Path("C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"),
+        ]
+        if local_app_data:
+            candidates.append(
+                Path(local_app_data) / "Google/Chrome/Application/chrome.exe"
+            )
+
+        return any(path.exists() for path in candidates)
 
     def _has_usable_data(self, data: dict) -> bool:
         title = data.get("title")
