@@ -51,6 +51,11 @@ class IndeedScraper(BaseScraper):
         except Exception:
             response = requests.get(url, headers=headers, timeout=20)
 
+        if response.status_code == 403:
+            raise IndeedScraperError(
+                "Indeed blocked static scraping with HTTP 403"
+            )
+
         if response.status_code != 200:
             raise IndeedScraperError(
                 f"Indeed returned HTTP {response.status_code} during static fetch"

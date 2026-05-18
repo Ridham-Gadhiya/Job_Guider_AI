@@ -65,3 +65,20 @@ def test_indeed_reports_missing_chrome_clearly(monkeypatch):
     message = str(exc.value)
     assert "Chrome not found" in message
     assert "ENABLE_BROWSER_SCRAPER=false" in message
+
+
+def test_indeed_reports_http_403_as_static_block(monkeypatch):
+    class Response:
+        status_code = 403
+        text = ""
+
+    scraper = IndeedScraper()
+    monkeypatch.setattr(
+        "services.scraper.indeed_scraper.cloudscraper.create_scraper",
+        lambda: type("Scraper", (), {"get": lambda *_args, **_kwargs: Response()})(),
+    )
+
+    with pytest.raises(IndeedScraperError) as exc:
+        scraper._fetch_html("https://in.indeed.com/viewjob?jk=demo")
+
+    assert "blocked static scraping with HTTP 403" in str(exc.value)

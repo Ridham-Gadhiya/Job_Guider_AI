@@ -9,6 +9,13 @@ pip install -r requirements.txt
 
 # Browser scraping is disabled by default on 512 MB Render instances.
 # Installing/downloading Chrome can exceed the memory limit during deploy/runtime.
+if [ "${ENABLE_BROWSER_SCRAPER:-false}" = "true" ] || [ "${ENABLE_BROWSER_SCRAPER:-false}" = "True" ]; then
+  echo "Installing Chrome for Testing and ChromeDriver for browser scraping..."
+  python -m seleniumbase get cft stable
+  python -m seleniumbase get chromedriver stable
+else
+  echo "Skipping browser install because ENABLE_BROWSER_SCRAPER is not true."
+fi
 
 # If the DB already has tables but no alembic_version tracking
 # (e.g. tables were created via create_all on a previous deploy),
