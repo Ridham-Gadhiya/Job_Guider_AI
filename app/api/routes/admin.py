@@ -1,6 +1,11 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException
 from sqlalchemy.orm import Session
-from app.services.job_service import process_job, create_job, process_job_background
+from app.services.job_service import (
+    can_process_job,
+    create_job,
+    process_job,
+    process_job_background,
+)
 from app.db.database import get_db
 from app.schemas.job_schema import JobCreate, JobResponse
 from app.models import Job
@@ -58,6 +63,12 @@ def process_job_api(
 
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+
+    if not can_process_job(job):
+        return {"message": "Job is already processing"}
+
+    job.status = "processing"
+    db.commit()
 
     # only pass job_id (not db, not object)
     background_tasks.add_task(process_job_background, job_id)

@@ -1,4 +1,5 @@
 import json
+import os
 import re
 
 import cloudscraper
@@ -22,12 +23,17 @@ class NaukriScraper(BaseScraper):
         except Exception as exc:
             errors.append(f"static fetch: {exc}")
 
-        if not self._has_usable_data(data):
+        if not self._has_usable_data(data) and self._browser_fallback_enabled():
             try:
                 html = self._fetch_html_with_browser(url)
                 data = self._parse_html(html, url)
             except Exception as exc:
                 errors.append(f"browser fetch: {exc}")
+        elif not self._has_usable_data(data):
+            errors.append(
+                "browser fetch: disabled. Set ENABLE_BROWSER_SCRAPER=true only "
+                "on a Render plan with enough memory for Chrome."
+            )
 
         if not self._has_usable_data(data):
             detail = " | ".join(errors) if errors else "no title or description found"
@@ -78,6 +84,9 @@ class NaukriScraper(BaseScraper):
                 )
 
             return sb.get_page_source()
+
+    def _browser_fallback_enabled(self) -> bool:
+        return os.getenv("ENABLE_BROWSER_SCRAPER", "false").lower() == "true"
 
     def _parse_html(self, html: str, url: str) -> dict:
         soup = BeautifulSoup(html or "", "html.parser")

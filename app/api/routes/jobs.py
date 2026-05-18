@@ -25,7 +25,7 @@ router = APIRouter()
 
 @router.get("/", response_model=list[JobOut])
 def get_jobs(db: Session = Depends(get_db)):
-    return db.query(Job).all()
+    return [job.to_dict() for job in db.query(Job).all()]
 
 
 # ✅ APPLY REDIRECT
@@ -45,7 +45,7 @@ def apply_job(job_id: int, db: Session = Depends(get_db)):
 # ✅ DEBUG
 @router.get("/debug/all")
 def debug_all(db: Session = Depends(get_db)):
-    return db.query(Job).all()
+    return [job.to_dict() for job in db.query(Job).all()]
 
 # ✅ ADMIN STATS
 @router.get("/admin/stats")
@@ -61,7 +61,7 @@ def get_job_stats(db: Session = Depends(get_db)):
 @router.post("/recommend")
 def recommend(user_skills: list[str], db: Session = Depends(get_db)):
     jobs = get_recommended_jobs(db, user_skills)
-    return jobs
+    return [job.to_dict() for job in jobs]
 
 
 @router.get("/recommend/{user_id}")
@@ -71,7 +71,8 @@ def recommend_for_user(
     offset: int = 0, 
     db: Session = Depends(get_db)
 ):
-    return get_recommendations_for_user(db, user_id, limit, offset)
+    jobs = get_recommendations_for_user(db, user_id, limit, offset)
+    return [job.to_dict() for job in jobs]
 
 
 @router.get("/search")
@@ -119,7 +120,7 @@ def search_jobs(
     jobs = query.offset(offset).limit(limit).all()
     
 
-    return jobs
+    return [job.to_dict() for job in jobs]
 
 
 @router.post("/click/{job_id}")
@@ -147,7 +148,7 @@ def get_saved_jobs_api(
 
     job_ids = [s.job_id for s in saved]
     jobs = db.query(Job).filter(Job.id.in_(job_ids)).offset(offset).limit(limit).all()
-    return jobs
+    return [job.to_dict() for job in jobs]
 
 
 @router.post("/apply/{job_id}")

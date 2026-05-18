@@ -112,7 +112,7 @@ function displayJobs(jobs, reset = false) {
       .join("");
 
     const logoHTML = job.image_url
-      ? `<img src="${job.image_url}" class="job-logo" alt="${job.title}" onerror="this.style.display='none'">`
+      ? `<img src="${job.image_url}" class="job-logo" alt="${job.title}" onerror="replaceBrokenLogo(this)">`
       : `<div class="job-logo-fallback">💼</div>`;
 
     card.innerHTML = `
@@ -145,6 +145,13 @@ function displayJobs(jobs, reset = false) {
   if (pagination) {
     pagination.style.display = jobs.length === limit ? "block" : "none";
   }
+}
+
+function replaceBrokenLogo(img) {
+  const fallback = document.createElement("div");
+  fallback.className = "job-logo-fallback";
+  fallback.textContent = "💼";
+  img.replaceWith(fallback);
 }
 
 async function viewJob(jobId) {

@@ -7,15 +7,8 @@ pip install --upgrade pip
 # Install Python dependencies
 pip install -r requirements.txt
 
-# Install full Chrome + Chromedriver
-python -m seleniumbase install chrome
-
-# Ensure drivers are executable
-chmod +x .venv/lib/python3.11/site-packages/seleniumbase/drivers/cft_drivers/chromedriver || true
-chmod +x .venv/lib/python3.11/site-packages/seleniumbase/drivers/cft_drivers/uc_driver || true
-
-# Run database migrations
-alembic upgrade head
+# Browser scraping is disabled by default on 512 MB Render instances.
+# Installing/downloading Chrome can exceed the memory limit during deploy/runtime.
 
 # If the DB already has tables but no alembic_version tracking
 # (e.g. tables were created via create_all on a previous deploy),

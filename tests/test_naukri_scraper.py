@@ -101,6 +101,7 @@ def test_naukri_requires_title_or_description_for_success():
 
 def test_naukri_reports_anti_bot_page_exactly(monkeypatch):
     scraper = NaukriScraper()
+    monkeypatch.setenv("ENABLE_BROWSER_SCRAPER", "true")
 
     def blocked_fetch(_url):
         raise NaukriScraperError(
@@ -123,3 +124,26 @@ def test_naukri_reports_anti_bot_page_exactly(monkeypatch):
     assert "captcha" in message
     assert "browser fetch" in message
     assert "security check" in message
+
+
+def test_naukri_browser_fallback_is_disabled_by_default(monkeypatch):
+    scraper = NaukriScraper()
+    monkeypatch.delenv("ENABLE_BROWSER_SCRAPER", raising=False)
+
+    def blocked_fetch(_url):
+        raise NaukriScraperError(
+            "Naukri served an anti-bot/login page during static fetch (captcha)."
+        )
+
+    def browser_should_not_run(_url):
+        raise AssertionError("browser fallback should be opt-in")
+
+    monkeypatch.setattr(scraper, "_fetch_html", blocked_fetch)
+    monkeypatch.setattr(scraper, "_fetch_html_with_browser", browser_should_not_run)
+
+    with pytest.raises(NaukriScraperError) as exc:
+        scraper.scrape("https://www.naukri.com/job-listings-demo")
+
+    message = str(exc.value)
+    assert "captcha" in message
+    assert "browser fetch: disabled" in message

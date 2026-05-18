@@ -1,5 +1,7 @@
 from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean
 from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlparse
 from app.db.database import Base
 
 
@@ -28,6 +30,21 @@ class Job(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    def _public_image_url(self):
+        if not self.image_url:
+            return None
+
+        parsed = urlparse(self.image_url)
+        path = parsed.path or self.image_url
+
+        if path.startswith("/static/images/"):
+            filename = Path(path).name
+            static_path = Path(__file__).resolve().parents[1] / "static" / "images" / filename
+            if not static_path.exists():
+                return None
+
+        return self.image_url
+
     def to_dict(self):
         return {
             "id": self.id,
@@ -41,7 +58,7 @@ class Job(Base):
             "skills": self.skills,
             "summary": self.summary,
             "category": self.category,
-            "image_url": self.image_url,
+            "image_url": self._public_image_url(),
             "source_url": self.source_url,
             "status": self.status,
             "error_message": self.error_message,

@@ -193,6 +193,10 @@ def get_recommendations_for_user(db, user_id, limit=5, offset=0):
     recommended = recommend_jobs(user_skills, jobs, user.id, db)
     return recommended[offset: offset + limit]
 
+
+def can_process_job(job):
+    return job.status != "processing"
+
 def is_duplicate_job(db, title, company):
     existing = db.query(Job).filter(
         Job.title.ilike(f"%{title}%"),
