@@ -65,7 +65,7 @@ class NaukriScraper(BaseScraper):
     def _fetch_html_with_browser(self, url: str) -> str:
         from seleniumbase import SB
 
-        with SB(uc=True, headless2=True, incognito=True) as sb:
+        with SB(uc=True, headless2=True, incognito=True, cft=True) as sb:
             sb.uc_open_with_reconnect(url, 4)
             sb.sleep(4)
             title = sb.get_title()

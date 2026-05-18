@@ -48,6 +48,7 @@ def add_job(data: JobCreate, db: Session = Depends(get_db)):
 # 🔹 PROCESS JOB
 # ==========================
 @router.post("/process/{job_id}")
+@router.post("/jobs/{job_id}/process")
 def process_job_api(
     job_id: int,
     background_tasks: BackgroundTasks,

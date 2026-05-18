@@ -122,6 +122,7 @@ def generate_insights(db):
 # -----------------------------
 # MAIN ROUTE
 # -----------------------------
+@router.get("")
 @router.get("/")
 def get_dashboard(db=Depends(get_db)):
     return {

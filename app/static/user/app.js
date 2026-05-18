@@ -62,7 +62,7 @@ async function loadJobs() {
 
   currentUserId = userId;
 
-    const res  = await authFetch(`/recommend?user_id=${currentUserId}`);
+    const res  = await authFetch(`/users/recommend?user_id=${currentUserId}`);
     const jobs = await res.json();
 
     lastMode = "recommend";
