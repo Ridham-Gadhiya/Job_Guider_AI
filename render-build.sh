@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 set -o errexit
 
+# Upgrade pip
 pip install --upgrade pip
+
+# Install Python dependencies
 pip install -r requirements.txt
+
+# Install full Chrome + Chromedriver
 python -m seleniumbase install chrome
 
-# Install a browser binary and driver for SeleniumBase browser fallbacks.
-# Render's Python runtime may not include system Chrome, so use Chrome for Testing.
-python -m seleniumbase get cft
+# Ensure drivers are executable
+chmod +x .venv/lib/python3.11/site-packages/seleniumbase/drivers/cft_drivers/chromedriver || true
+chmod +x .venv/lib/python3.11/site-packages/seleniumbase/drivers/cft_drivers/uc_driver || true
+
+# Run database migrations
+alembic upgrade head
 
 # If the DB already has tables but no alembic_version tracking
 # (e.g. tables were created via create_all on a previous deploy),
