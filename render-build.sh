@@ -3,11 +3,11 @@ set -o errexit
 
 pip install --upgrade pip
 pip install -r requirements.txt
+python -m seleniumbase install chrome
 
 # Install a browser binary and driver for SeleniumBase browser fallbacks.
 # Render's Python runtime may not include system Chrome, so use Chrome for Testing.
 python -m seleniumbase get cft
-python -m seleniumbase install chromedriver
 
 # If the DB already has tables but no alembic_version tracking
 # (e.g. tables were created via create_all on a previous deploy),
