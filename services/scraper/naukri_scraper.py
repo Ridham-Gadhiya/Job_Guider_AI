@@ -131,7 +131,7 @@ class NaukriScraper(BaseScraper):
         # since Chrome is fully functional and memory is sufficient.
         if not os.getenv("RENDER"):
             return True
-        return os.getenv("ENABLE_BROWSER_SCRAPER", "false").lower() == "true"
+        return os.getenv("ENABLE_BROWSER_SCRAPER", "true").lower() == "true"
 
     def _parse_html(self, html: str, url: str) -> dict:
         soup = BeautifulSoup(html or "", "html.parser")

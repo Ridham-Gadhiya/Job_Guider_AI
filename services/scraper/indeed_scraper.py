@@ -186,7 +186,7 @@ class IndeedScraper(BaseScraper):
         if "chrome not found" in message.lower():
             return (
                 "Chrome not found. Install Chrome/Chromium on the host, or keep "
-                "ENABLE_BROWSER_SCRAPER=false to use static scraping only."
+                "ENABLE_BROWSER_SCRAPER=true to use static scraping only."
             )
 
         return message
