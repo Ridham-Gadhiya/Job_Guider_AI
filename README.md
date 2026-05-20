@@ -8,7 +8,7 @@ install Chrome for Testing during build.
 ### Default mode
 
 ```env
-ENABLE_BROWSER_SCRAPER=false
+ENABLE_BROWSER_SCRAPER=true
 ```
 
 This avoids Chrome-related crashes. Indeed URLs can still fail if Indeed blocks
