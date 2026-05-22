@@ -15,6 +15,8 @@ from app.services.job_guider.alerts import generate_alerts
 from app.services.job_guider.guider_service import build_job_guidance
 from fastapi import Request
 from app.core.limiter import limiter
+from utils.jwt_handler import create_access_token
+
 
 from app.core.config import settings
 
@@ -125,7 +127,7 @@ def job_guider(
     # Get all completed, non-duplicate jobs
     jobs = db.query(Job).filter(
         Job.status == "completed",
-        Job.is_duplicate == False
+        Job.is_duplicate.is_(False)
     ).all()
 
     # Generate personalized recommendations
@@ -187,20 +189,31 @@ def signup(request: Request, user: UserSignup, db: Session = Depends(get_db)):
 
 @router.post("/login")
 @limiter.limit("10/minute")
-def login(request: Request, user: UserLogin, db: Session = Depends(get_db)):
-    db_user = db.query(User).filter(User.email == user.email).first()
+def login(user: UserLogin, db: Session = Depends(get_db)):
+
+    db_user = db.query(User).filter(
+        User.email == user.email
+    ).first()
 
     if not db_user:
-        return {"error": "User not found"}
+        return {
+            "error": "User not found"
+        }
 
-    if not verify_password(user.password, db_user.password):
-        return {"error": "Invalid password"}
+    if db_user.password != user.password:
+        return {
+            "error": "Invalid password"
+        }
 
-    token = create_token({"user_id": db_user.id})
+    access_token = create_access_token(
+        data={
+            "sub": db_user.email
+        }
+    )
 
     return {
-        "token": token,
-        "user_id": db_user.id
+        "access_token": access_token,
+        "token_type": "bearer"
     }
 
 
