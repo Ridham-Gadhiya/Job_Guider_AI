@@ -189,7 +189,7 @@ def signup(request: Request, user: UserSignup, db: Session = Depends(get_db)):
 
 @router.post("/login")
 @limiter.limit("10/minute")
-def login(user: UserLogin, db: Session = Depends(get_db)):
+def login(request: Request, user: UserLogin, db: Session = Depends(get_db)):
 
     db_user = db.query(User).filter(
         User.email == user.email
