@@ -149,7 +149,8 @@ function displayJobs(jobs, reset = false) {
   });
 
   if (pagination) {
-    pagination.style.display = jobs.length === limit ? "block" : "none";
+    // Use >= to handle cases where backends don't strictly enforce limits or batch sizes differ
+    pagination.style.display = jobs.length >= limit ? "block" : "none";
   }
 }
 
@@ -256,12 +257,23 @@ async function loadSavedJobs() {
   showLoader(false);
 }
 
+let isFetchingMore = false;
+
 async function loadMore() {
+  // Prevent multiple concurrent requests if the user double-taps on mobile
+  if (isFetchingMore) return;
+  isFetchingMore = true;
+
   offset += limit;
 
-  const skills   = document.getElementById("skills").value.trim();
-  const category = document.getElementById("category").value;
-  const sort     = document.getElementById("sort").value;
+  // Safely get elements (mobile views often hide or unmount these inputs)
+  const skillsEl   = document.getElementById("skills");
+  const categoryEl = document.getElementById("category");
+  const sortEl     = document.getElementById("sort");
+
+  const skills   = skillsEl ? skillsEl.value.trim() : "";
+  const category = categoryEl ? categoryEl.value : "";
+  const sort     = sortEl ? sortEl.value : "";
 
   let url = "";
   if (lastMode === "search")    url = `/jobs/search?skills=${skills}&category=${category}&sort_by=${sort}&limit=${limit}&offset=${offset}`;
@@ -269,11 +281,24 @@ async function loadMore() {
   else if (lastMode === "saved")     url = `/jobs/saved/${currentUserId}?limit=${limit}&offset=${offset}`;
 
   try {
+    // Optional: give visual loading feedback on the button
+    const paginationBtn = document.querySelector(".pagination button");
+    const originalText = paginationBtn ? paginationBtn.textContent : "Load More";
+    if (paginationBtn) paginationBtn.textContent = "Loading...";
+
     const res  = await fetch(url);
     const jobs = await res.json();
     displayJobs(jobs);
+    
+    if (paginationBtn) paginationBtn.textContent = originalText;
   } catch {
     showToast("Could not load more jobs", "✕");
+  } finally {
+    isFetchingMore = false;
+    
+    // Fallback reset for button text in case of error
+    const paginationBtn = document.querySelector(".pagination button");
+    if (paginationBtn && paginationBtn.textContent === "Loading...") paginationBtn.textContent = "Load More";
   }
 }
 
