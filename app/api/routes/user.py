@@ -200,11 +200,15 @@ def login(request: Request, user: UserLogin, db: Session = Depends(get_db)):
             "error": "User not found"
         }
 
-    if db_user.password != user.password:
+    if not verify_password(user.password, db_user.password):
         return {
             "error": "Invalid password"
         }
 
+    # Create the same token structure as signup for consistency
+    token = create_token({"user_id": db_user.id})
+    
+    # Also create the access_token in case any legacy client depends on it
     access_token = create_access_token(
         data={
             "sub": db_user.email
@@ -212,6 +216,9 @@ def login(request: Request, user: UserLogin, db: Session = Depends(get_db)):
     )
 
     return {
+        "message": "Login successful",
+        "token": token,
+        "user_id": db_user.id,
         "access_token": access_token,
         "token_type": "bearer"
     }
