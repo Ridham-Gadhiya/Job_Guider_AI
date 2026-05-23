@@ -11,6 +11,7 @@ from app.schemas.job_schema import JobCreate, JobResponse
 from app.models import Job
 from app.models.user_activity import UserActivity
 from app.models.job_analytics import JobAnalytics
+import math
 
 router = APIRouter()
 
@@ -81,8 +82,14 @@ def get_admin_jobs(
     source: str = None,
     status: str = None,
     duplicates: bool = None,
+    page: int = 1,
+    limit: int = 25,
     db: Session = Depends(get_db)
 ):
+    page = max(page, 1)
+    limit = max(1, min(limit, 100))
+    skip = (page - 1) * limit
+
     query = db.query(Job)
 
     if source:
@@ -94,22 +101,54 @@ def get_admin_jobs(
     if duplicates is not None:
         query = query.filter(Job.is_duplicate == duplicates)
 
-    jobs = query.order_by(Job.created_at.desc()).limit(200).all()
+    total = query.count()
+    jobs = (
+        query
+        .order_by(Job.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
 
-    return [
-        {
-            "id": job.id,
-            "title": job.title,
-            "company": job.company,
-            "source": job.source,
-            "status": job.status,
-            "error_message": job.error_message,
-            "source_url": job.source_url,
-            "score": job.score,
-            "is_duplicate": job.is_duplicate,
-        }
-        for job in jobs
-    ]
+    return {
+        "meta": {
+            "page": page,
+            "limit": limit,
+            "total": total,
+            "pages": math.ceil(total / limit) if total else 0,
+        },
+        "jobs": [
+            {
+                "id": job.id,
+                "title": job.title,
+                "company": job.company,
+                "source": job.source,
+                "status": job.status,
+                "error_message": job.error_message,
+                "source_url": job.source_url,
+                "score": job.score,
+                "is_duplicate": job.is_duplicate,
+            }
+            for job in jobs
+        ],
+    }
+
+def get_jobs(
+    page: int = 1,
+    limit: int = 10,
+    db: Session = Depends(get_db)
+):
+
+    skip = (page - 1) * limit
+
+    jobs = (
+        db.query(Job)
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    return jobs
 
 @router.post("/jobs/{job_id}/retry")
 def retry_job(
