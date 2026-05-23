@@ -1,5 +1,6 @@
 const params = new URLSearchParams(window.location.search);
 const jobId  = params.get("id");
+let currentJob = null;
 
 async function loadJob() {
   if (!jobId) {
@@ -41,16 +42,36 @@ async function loadJob() {
     document.getElementById("skills").innerHTML = skillsHTML || "<span style='color:var(--text-muted);font-size:13px;'>No skills listed</span>";
 
     // Description
-    document.getElementById("description").textContent = job.description || "No description available.";
+    const cleanedDescription = (job.description || "No description available.")
+      .replace(/show more/gi, "")
+      .replace(/show less/gi, "")
+      .trim();
+    document.getElementById("description").textContent = cleanedDescription;
+
+    currentJob = job;
 
     // Apply button
     const applyBtn = document.getElementById("applyBtn");
-    if (job.source_url) {
-      applyBtn.onclick = () => window.open(job.source_url, "_blank");
-    } else {
-      applyBtn.textContent = "No Apply Link";
-      applyBtn.disabled    = true;
-      applyBtn.style.opacity = "0.5";
+    if (applyBtn) {
+      if (job.source_url) {
+        applyBtn.onclick = async () => {
+          try {
+            const userId = localStorage.getItem("user_id");
+            if (userId) {
+              await fetch(`/jobs/apply/${job.id}?user_id=${userId}`, {
+                method: "POST"
+              });
+            }
+          } catch {
+            // ignore tracking failures
+          }
+          window.open(job.source_url, "_blank");
+        };
+      } else {
+        applyBtn.textContent = "No Apply Link";
+        applyBtn.disabled    = true;
+        applyBtn.style.opacity = "0.5";
+      }
     }
 
   } catch (err) {
@@ -61,17 +82,3 @@ async function loadJob() {
 }
 
 loadJob();
-
-applyBtn.onclick = async () => {
-  try {
-    const userId = localStorage.getItem("user_id");
-
-    if (userId) {
-      await fetch(`/jobs/apply/${job.id}?user_id=${userId}`, {
-        method: "POST"
-      });
-    }
-  } catch {}
-
-  window.open(job.source_url, "_blank");
-};
