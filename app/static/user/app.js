@@ -111,6 +111,12 @@ function displayJobs(jobs, reset = false) {
       .map(s => `<span class="skill-tag">${s.trim()}</span>`)
       .join("");
 
+    // Remove static "show more/show less" artifacts picked up by scrapers
+    let cleanedSummary = (job.summary || "")
+      .replace(/show more/gi, "")
+      .replace(/show less/gi, "")
+      .trim();
+
     const logoHTML = job.image_url
       ? `<img src="${job.image_url}" class="job-logo" alt="${job.title}" onerror="replaceBrokenLogo(this)">`
       : `<div class="job-logo-fallback">💼</div>`;
@@ -129,7 +135,7 @@ function displayJobs(jobs, reset = false) {
         </div>
         
         <div class="skills-row">${skillTags}</div>
-        <p class="job-summary">${job.summary || ""}</p>
+        <p class="job-summary">${cleanedSummary}</p>
         <div class="actions">
           <button class="btn btn-view btn-sm" onclick="viewJob(${job.id})">👁 View Details</button>
           <button class="btn btn-apply btn-sm" onclick="applyJob('${job.source_url}', ${job.id})">🚀 Apply</button>
