@@ -24,8 +24,29 @@ router = APIRouter()
 
 
 @router.get("/", response_model=list[JobOut])
-def get_jobs(db: Session = Depends(get_db)):
-    return [job.to_dict() for job in db.query(Job).all()]
+def get_jobs(
+    page: int = 1,
+    limit: int = 10,
+    location: Optional[str] = None,
+    job_type: Optional[str] = None,
+    remote: Optional[bool] = None,
+    db: Session = Depends(get_db)
+):
+    query = db.query(Job)
+
+    if location:
+        query = query.filter(Job.location.ilike(f"%{location}%"))
+
+    if job_type:
+        query = query.filter(Job.job_type == job_type)
+
+    if remote is not None:
+        query = query.filter(Job.remote == remote)
+
+    skip = (page - 1) * limit
+    jobs = query.offset(skip).limit(limit).all()
+
+    return [job.to_dict() for job in jobs]
 
 
 # ✅ APPLY REDIRECT

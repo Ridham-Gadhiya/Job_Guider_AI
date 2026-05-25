@@ -133,16 +133,31 @@ def get_admin_jobs(
         ],
     }
 
+@router.get("/jobs")
 def get_jobs(
     page: int = 1,
     limit: int = 10,
+    location: str = None,
+    job_type: str = None,
+    remote: bool = None,
     db: Session = Depends(get_db)
 ):
+
+    query = db.query(Job)
+
+    if location:
+        query = query.filter(Job.location.ilike(f"%{location}%"))
+
+    if job_type:
+        query = query.filter(Job.job_type == job_type)
+
+    if remote is not None:
+        query = query.filter(Job.remote == remote)
 
     skip = (page - 1) * limit
 
     jobs = (
-        db.query(Job)
+        query
         .offset(skip)
         .limit(limit)
         .all()
@@ -213,4 +228,3 @@ def admin_insights(db: Session = Depends(get_db)):
             else "System operating normally."
         )
     }
-
