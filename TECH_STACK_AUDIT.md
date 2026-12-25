@@ -1,0 +1,14 @@
+# TECH_STACK_AUDIT.md — Technology Evaluation
+
+| Layer | Current Tech | Evaluation | Recommendation |
+|---|---|---|---|
+| Runtime | Python 3.11.9 | Modern, well-supported, matches Render `runtime.txt`. | **Keep** Python 3.11+. |
+| Web Framework | FastAPI 0.115.0 + Uvicorn 0.30.6 | Solid, modern choice. Currently underused (no Pydantic v2 config, no dependency-injected auth/roles, no structured error handlers, sync blocking routes). | **Keep & Modernize** FastAPI with `lifespan`, Pydantic v2, structured errors, clean DI. |
+| ORM & DB | SQLAlchemy 2.0.35 + Alembic 1.13.3 + SQLite/PostgreSQL | Good stack, but models use SQLAlchemy 1.x `Column()` style, Alembic chain is broken, no FKs on 2 tables, no indexes. | **Keep & Fix** — clean single baseline migration, add FKs/constraints/indexes, support SQLite (dev/test) + PostgreSQL (prod). |
+| Auth & Crypto | `bcrypt` 4.2.0 + `python-jose` 3.3.0 (+ unused `passlib`) | `passlib` is unmaintained/unused; `python-jose` has known maintenance concerns. Dual JWT implementation is broken. | **Simplify & Harden** — remove unused `passlib`; unify single JWT utility reading `SECRET_KEY` from env (no hardcoded secret); add RBAC (`user` / `admin`). |
+| Scraping | `requests`, `beautifulsoup4`, `cloudscraper`, `selenium`, `seleniumbase` (+ undeclared `curl_cffi`) | Heavy browser dependencies; `curl_cffi` missing from `requirements.txt`. | **Keep modular** with explicit URL allowlist (SSRF guard) and pluggable mock/fixture mode for deterministic testing. |
+| NLP / AI | Regex (`processor.py`) + unused `spacy` (`en_core_web_sm`) | Heavy `spacy` install is completely unused in production! No structured AI evaluation or LLM/embedding abstraction. | **Remove unused `spacy` overhead** from runtime path or make optional; build clean modular AI layer (deterministic + optional LLM provider) with golden eval set. |
+| Rate Limiting | `slowapi` 0.1.9 | Good basic protection, currently applied to only 3 routes (`/jobs/search`, `/users/signup`, `/users/login`). | **Keep & Extend** to sensitive/mutation routes; disable cleanly in isolated unit tests when needed. |
+| Image Gen | `Pillow` 10.4.0 | Lightweight; currently hardcodes prod Render domain. | **Keep** and return relative `/static/images/...` URLs. |
+| Frontend | Vanilla HTML/CSS/JS served via `FileResponse` | Zero build step, easy to deploy with FastAPI, **but** suffers from duplication, XSS, missing state management, no component reuse, fake stats. | **Evaluate in Phase 3** — replace legacy UI safely (archive first) with a cohesive, modern, design-system-driven frontend (keeping zero-hassle serving via FastAPI). |
+| Dev/QA Tooling | `pytest` (not in `requirements.txt`) | Missing linter (`ruff`), type-checker (`mypy`), test client (`httpx`), security audit (`pip-audit`). | **Add** `requirements-dev.txt` / `pyproject.toml` with `pytest`, `httpx`, `ruff`, `mypy`, `pip-audit`. |

@@ -1,2 +1,0 @@
-DATABASE_URL points to a Render private database hostname, which is not reachable locally. Using sqlite:///./app/job_ai.db instead.
-INFO:     127.0.0.1:58303 - "GET /api/health HTTP/1.1" 200 OK
