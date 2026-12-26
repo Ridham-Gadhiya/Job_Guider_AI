@@ -128,7 +128,7 @@ def test_admin_rbac_and_debug_routes_removed(test_env):
     user_headers = {"Authorization": f"Bearer {user_token}"}
     assert client.get("/admin/jobs", headers=user_headers).status_code == 403
     assert client.get("/admin/analytics", headers=user_headers).status_code == 403
-    assert client.post("/admin/jobs", headers=user_headers, json={"source_url": "https://in.indeed.com/viewjob?jk=1"}).status_code == 403
+    assert client.post("/admin/ingestion/run", headers=user_headers).status_code == 403
 
     # Admin -> 200
     admin_headers = {"Authorization": f"Bearer {admin_token}"}

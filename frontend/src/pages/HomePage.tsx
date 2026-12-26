@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowUpRight, MapPin, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpRight, MapPin, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import { FilterDropdown, type DropdownOption } from "../components/FilterDropdown";
 import { GuiderPanel } from "../components/GuiderPanel";
 import { JobCard } from "../components/JobCard";
@@ -55,6 +55,9 @@ export function HomePage() {
   const [location, setLocation] = useState("");
   const [remote, setRemote] = useState(false);
   const [sortBy, setSortBy] = useState("score");
+  const [bestMatchOnly, setBestMatchOnly] = useState(false);
+  const [maxTwoMissing, setMaxTwoMissing] = useState(false);
+  const [expMatchOnly, setExpMatchOnly] = useState(false);
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [statusText, setStatusText] = useState("");
@@ -66,6 +69,7 @@ export function HomePage() {
   const [guider, setGuider] = useState<JobGuiderResponse | null>(null);
   const [guiderError, setGuiderError] = useState<string | null>(null);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   // Sync top floating navbar view switcher -> active tab mode
   useEffect(() => {
@@ -118,11 +122,15 @@ export function HomePage() {
           setHasMore(nextOffset + data.items.length < data.total);
           setStatusText(`${data.total} role${data.total === 1 ? "" : "s"}`);
         } else if (targetMode === "recommend") {
-          const data = await apiRequest<Job[]>("/users/recommend?limit=20");
+          const recParams = new URLSearchParams({ limit: "25" });
+          if (bestMatchOnly) recParams.set("min_match", "80");
+          if (maxTwoMissing) recParams.set("max_missing", "2");
+          if (expMatchOnly) recParams.set("experience_match", "true");
+          const data = await apiRequest<Job[]>(`/users/recommend?${recParams.toString()}`);
           setJobs(data);
           setOffset(data.length);
           setHasMore(false);
-          setStatusText(`${data.length} recommended`);
+          setStatusText(`${data.length} ranked match${data.length === 1 ? "" : "es"}`);
         } else {
           const data = await apiRequest<Job[]>(`/users/me/saved?limit=${PAGE_SIZE}&offset=${nextOffset}`);
           setJobs((prev) => (append ? [...prev, ...data] : data));
@@ -137,7 +145,7 @@ export function HomePage() {
         setLoading(false);
       }
     },
-    [user, q, skills, category, jobType, location, remote, sortBy, navigate, showToast, offset]
+    [user, q, skills, category, jobType, location, remote, sortBy, bestMatchOnly, maxTwoMissing, expMatchOnly, navigate, showToast, offset]
   );
 
   useEffect(() => {
@@ -145,7 +153,7 @@ export function HomePage() {
       void fetchJobs(mode, 0, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, category, jobType, remote, sortBy, navView]);
+  }, [mode, category, jobType, remote, sortBy, bestMatchOnly, maxTwoMissing, expMatchOnly, navView]);
 
   useEffect(() => {
     if (!user) {
@@ -205,6 +213,40 @@ export function HomePage() {
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Action failed.", "error");
+    }
+  };
+
+  const handleSyncLiveJobs = async () => {
+    setSyncing(true);
+    try {
+      const res = await apiRequest<{
+        status: string;
+        inserted: number;
+        skipped: number;
+      }>("/jobs/sync", { method: "POST" });
+
+      if (res.status === "cooldown") {
+        showToast("Already synced moments ago. Try again shortly.", "info");
+      } else if (res.status === "in_progress") {
+        showToast("Live job sync is already running.", "info");
+      } else {
+        showToast(
+          res.inserted > 0
+            ? `Added ${res.inserted} new live job${res.inserted === 1 ? "" : "s"} (${res.skipped} already indexed).`
+            : `All live jobs are up to date (${res.skipped} checked).`,
+          "success"
+        );
+        void fetchJobs(mode, 0, false);
+        if (user) {
+          apiRequest<JobGuiderResponse>("/users/job-guider")
+            .then(setGuider)
+            .catch(() => {});
+        }
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Live sync failed.", "error");
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -396,35 +438,88 @@ export function HomePage() {
 
       {/* Compact Results & Mode Bar */}
       <div className="results-bar">
-        <div className="nav-segments" role="tablist" aria-label="Job ranking mode">
-          {(
-            [
-              ["search", "All Jobs"],
-              ["recommend", "Recommended"],
-              ["saved", "Saved"],
-            ] as Array<[Mode, string]>
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={mode === key}
-              className={`nav-seg-btn ${mode === key ? "active" : ""}`}
-              onClick={() => setMode(key)}
-            >
-              {mode === key && (
-                <motion.span
-                  layoutId="mode-active-pill"
-                  className="nav-seg-bg"
-                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                />
-              )}
-              {label}
-            </button>
-          ))}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div className="nav-segments" role="tablist" aria-label="Job ranking mode">
+            {(
+              [
+                ["search", "All Jobs"],
+                ["recommend", "Recommended"],
+                ["saved", "Saved"],
+              ] as Array<[Mode, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={mode === key}
+                className={`nav-seg-btn ${mode === key ? "active" : ""}`}
+                onClick={() => setMode(key)}
+              >
+                {mode === key && (
+                  <motion.span
+                    layoutId="mode-active-pill"
+                    className="nav-seg-bg"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {user && (
+            <div className="smart-filter-pills" role="group" aria-label="Resume-aware smart filters">
+              <button
+                type="button"
+                className={`cmd-remote-toggle ${mode === "recommend" && bestMatchOnly ? "active" : ""}`}
+                aria-pressed={bestMatchOnly}
+                onClick={() => {
+                  const next = !bestMatchOnly;
+                  setBestMatchOnly(next);
+                  if (next) setMode("recommend");
+                }}
+              >
+                Best Matches ≥80%
+              </button>
+              <button
+                type="button"
+                className={`cmd-remote-toggle ${mode === "recommend" && maxTwoMissing ? "active" : ""}`}
+                aria-pressed={maxTwoMissing}
+                onClick={() => {
+                  const next = !maxTwoMissing;
+                  setMaxTwoMissing(next);
+                  if (next) setMode("recommend");
+                }}
+              >
+                Missing ≤ 2 Skills
+              </button>
+              <button
+                type="button"
+                className={`cmd-remote-toggle ${mode === "recommend" && expMatchOnly ? "active" : ""}`}
+                aria-pressed={expMatchOnly}
+                onClick={() => {
+                  const next = !expMatchOnly;
+                  setExpMatchOnly(next);
+                  if (next) setMode("recommend");
+                }}
+              >
+                Experience Match
+              </button>
+            </div>
+          )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={syncing}
+            onClick={() => void handleSyncLiveJobs()}
+            title="Fetch latest jobs from Remotive and Arbeitnow"
+          >
+            <RefreshCw size={13} className={syncing ? "spin-icon" : ""} aria-hidden="true" />
+            {syncing ? "Syncing…" : "Sync live jobs"}
+          </button>
           <span className="subtle mono" style={{ fontSize: "0.78rem" }}>
             {statusText}
           </span>

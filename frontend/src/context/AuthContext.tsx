@@ -6,7 +6,7 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (token: string, user: User) => void;
+  login: (token: string, user: User, refreshToken?: string | null) => void;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -55,8 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshUser();
   }, [refreshUser]);
 
-  const login = useCallback((nextToken: string, nextUser: User) => {
-    saveSession(nextToken, nextUser);
+  const login = useCallback((nextToken: string, nextUser: User, nextRefresh?: string | null) => {
+    saveSession(nextToken, nextUser, nextRefresh);
     setToken(nextToken);
     setUser(nextUser);
   }, []);

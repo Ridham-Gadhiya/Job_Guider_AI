@@ -11,6 +11,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.database import get_db
+from app.models.candidate_profile import CandidateProfile
 from app.models.job import Job
 from app.models.user import User
 from app.models.user_activity import UserActivity
@@ -23,6 +24,7 @@ from app.schemas.user_schema import (
     UserUpdate,
 )
 from app.services.job_guider.guider_service import build_job_guidance
+from services.recommender.hybrid_matcher import compute_hybrid_match
 from services.recommender.recommender import recommend_jobs
 
 router = APIRouter()
@@ -148,6 +150,12 @@ def change_password(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if not current_user.password:
+        raise AppError(
+            status_code=400,
+            code="PASSWORD_NOT_SET",
+            message="This account uses passwordless Email OTP sign-in.",
+        )
     if not verify_password(data.current_password, current_user.password):
         raise AppError(
             status_code=400,
@@ -224,26 +232,53 @@ def get_my_saved_jobs(
 
 @router.get("/recommend")
 def get_recommendations(
-    limit: int = Query(default=10, ge=1, le=50),
+    limit: int = Query(default=20, ge=1, le=50),
+    min_match: int | None = Query(default=None, ge=0, le=100),
+    max_missing: int | None = Query(default=None, ge=0, le=20),
+    experience_match: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     raw_skills = current_user.skills or ""
     user_skills = [s.strip().lower() for s in raw_skills.split(",") if s.strip()]
 
+    profile = (
+        db.query(CandidateProfile)
+        .filter(CandidateProfile.user_id == current_user.id)
+        .first()
+    )
+    candidate_text = (profile.raw_text or "") if profile else ""
+    candidate_level = profile.experience_level if profile else None
+    candidate_years = profile.years_experience if profile else None
+
     jobs = (
         db.query(Job)
         .filter(Job.status == "completed", Job.is_duplicate.is_(False))
         .all()
     )
-    recommended = recommend_jobs(
-        user_skills=user_skills,
-        jobs=jobs,
-        user_id=current_user.id,
-        db=db,
-        limit=limit,
-    )
-    return [job.to_dict() for job in recommended]
+
+    scored: list[dict] = []
+    for job in jobs:
+        match = compute_hybrid_match(
+            user_skills=user_skills,
+            job=job,
+            candidate_text=candidate_text,
+            candidate_level=candidate_level,
+            candidate_years=candidate_years,
+        )
+        if min_match is not None and match["match_pct"] < min_match:
+            continue
+        if max_missing is not None and match["missing_count"] > max_missing:
+            continue
+        if experience_match and match["experience_fit"] != "match":
+            continue
+
+        payload = job.to_dict()
+        payload.update(match)
+        scored.append(payload)
+
+    scored.sort(key=lambda item: (item["match_pct"], item.get("score") or 0), reverse=True)
+    return scored[:limit]
 
 
 @router.get("/job-guider")

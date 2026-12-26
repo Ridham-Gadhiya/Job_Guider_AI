@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ResumeAuditCard } from "../components/ResumeAuditCard";
 import { EmptyState, LoadingState } from "../components/StateBox";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { apiRequest, formatDate } from "../lib/api";
-import type { ActivityItem } from "../lib/types";
+import type { ActivityItem, CandidateProfile } from "../lib/types";
 
 export function ProfilePage() {
   const { user, loading, logout, refreshUser } = useAuth();
@@ -15,6 +16,7 @@ export function ProfilePage() {
   const [skills, setSkills] = useState("");
   const [preferences, setPreferences] = useState("");
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -31,6 +33,9 @@ export function ProfilePage() {
       apiRequest<ActivityItem[]>("/users/me/activity")
         .then(setActivity)
         .catch(() => setActivity([]));
+      apiRequest<{ profile: CandidateProfile | null }>("/users/me/profile")
+        .then((res) => setCandidateProfile(res.profile))
+        .catch(() => setCandidateProfile(null));
     }
   }, [user, loading, navigate]);
 
@@ -117,6 +122,16 @@ export function ProfilePage() {
         </aside>
 
         <div style={{ display: "grid", gap: 20 }}>
+          <ResumeAuditCard
+            profile={candidateProfile}
+            audit={candidateProfile?.latest_audit ?? null}
+            onUploaded={async (res) => {
+              setCandidateProfile(res.profile);
+              await refreshUser();
+              showToast(`Resume audited — score ${res.audit.overall_score}/100.`, "success");
+            }}
+          />
+
           <section className="panel">
             <h2 style={{ fontSize: 16, marginBottom: 14 }}>Profile &amp; Skills</h2>
             <form onSubmit={handleSaveProfile}>

@@ -76,12 +76,36 @@ class Settings:
         # Scraper
         self.ENABLE_BROWSER_SCRAPER: str = os.getenv("ENABLE_BROWSER_SCRAPER", "false")
 
-        # Applied AI Provider (offline deterministic default)
-        self.AI_PROVIDER: str = os.getenv("AI_PROVIDER", "deterministic").strip().lower()
+        # Live public job API auto-sync (Remotive, Arbeitnow, RemoteOK, Jobicy, Himalayas, Greenhouse)
+        self.AUTO_FETCH_LIVE_JOBS: bool = _truthy(os.getenv("AUTO_FETCH_LIVE_JOBS", "true"))
+        self.LIVE_SYNC_INTERVAL_MINUTES: int = int(os.getenv("LIVE_SYNC_INTERVAL_MINUTES", "60"))
+        self.LIVE_SYNC_MAX_PER_SOURCE: int = int(os.getenv("LIVE_SYNC_MAX_PER_SOURCE", "25"))
+        raw_gh = os.getenv("GREENHOUSE_BOARDS", "").strip()
+        self.GREENHOUSE_BOARDS: list[str] = [b.strip() for b in raw_gh.split(",") if b.strip()]
+
+        # Applied AI Provider (auto = Gemini -> OpenAI-compatible -> Deterministic circuit breaker)
+        self.AI_PROVIDER: str = os.getenv("AI_PROVIDER", "auto").strip().lower()
+        self.GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+        self.GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
         self.AI_API_KEY: str = os.getenv("AI_API_KEY", "").strip()
         self.AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4o-mini").strip()
         self.AI_API_BASE: str = os.getenv("AI_API_BASE", "https://api.openai.com/v1").strip().rstrip("/")
-        self.AI_TIMEOUT_SECONDS: float = float(os.getenv("AI_TIMEOUT_SECONDS", "10"))
+        self.AI_TIMEOUT_SECONDS: float = float(os.getenv("AI_TIMEOUT_SECONDS", "12"))
+
+        # Email OTP Authentication & Optional Redis Store
+        self.REFRESH_TOKEN_EXPIRE_DAYS: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
+        self.EMAIL_PROVIDER: str = os.getenv("EMAIL_PROVIDER", "console").strip().lower()
+        self.SMTP_HOST: str = os.getenv("SMTP_HOST", "").strip()
+        self.SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+        self.SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "").strip()
+        self.SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "").strip()
+        self.SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "no-reply@jobai.local").strip()
+        self.SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "JobAI").strip()
+        self.SMTP_USE_TLS: bool = _truthy(os.getenv("SMTP_USE_TLS", "true"))
+        self.REDIS_URL: str = os.getenv("REDIS_URL", "").strip()
+        self.OTP_TTL_SECONDS: int = int(os.getenv("OTP_TTL_SECONDS", "300"))
+        self.OTP_COOLDOWN_SECONDS: int = int(os.getenv("OTP_COOLDOWN_SECONDS", "60"))
+        self.OTP_MAX_ATTEMPTS: int = int(os.getenv("OTP_MAX_ATTEMPTS", "5"))
 
     @property
     def is_production(self) -> bool:

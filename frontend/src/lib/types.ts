@@ -32,6 +32,49 @@ export interface Job {
   status: string | null;
   score: number;
   is_duplicate: boolean;
+  experience_level?: string | null;
+  experience_min_years?: number | null;
+  experience_max_years?: number | null;
+  match_pct?: number;
+  matched_skills?: string[];
+  missing_skills?: string[];
+  missing_count?: number;
+  experience_fit?: "match" | "stretch" | "overqualified" | "unknown";
+  match_breakdown?: MatchBreakdown;
+}
+
+export interface MatchBreakdown {
+  skill_score: number;
+  semantic_score: number;
+  experience_score: number;
+}
+
+export interface ActionPlanProject {
+  title: string;
+  goal: string;
+  deliverable: string;
+  skills: string[];
+}
+
+export interface BulletRewrite {
+  before: string;
+  after: string;
+  reason: string;
+}
+
+export interface JobActionPlan {
+  id: number;
+  job_id: number;
+  match_pct: number;
+  skill_gaps: string[];
+  mini_project: ActionPlanProject;
+  bullet_rewrites: BulletRewrite[];
+  checklist_30d: string[];
+  provider: string;
+  used_fallback: boolean;
+  prompt_version: string;
+  cached: boolean;
+  created_at: string | null;
 }
 
 export interface JobSearchResponse {
@@ -75,4 +118,38 @@ export interface AdminAnalyticsResponse {
   processing: { total: number; success: number; rate: number };
   user_activity: Array<{ action: string; count: number }>;
   insights: string[];
+}
+
+export interface ResumeAudit {
+  id: number;
+  overall_score: number;
+  strengths: string[];
+  red_flags: string[];
+  missing_skills: string[];
+  quick_fixes: string[];
+  provider: string;
+  used_fallback: boolean;
+  prompt_version: string;
+  created_at: string | null;
+}
+
+export interface CandidateProfile {
+  id: number;
+  headline: string | null;
+  filename: string | null;
+  mime_type: string | null;
+  years_experience: number | null;
+  experience_level: string;
+  target_roles: string[];
+  skills: string[];
+  experience_bullets: string[];
+  links: Record<string, string>;
+  latest_audit: ResumeAudit | null;
+  updated_at: string | null;
+}
+
+export interface ResumeUploadResponse {
+  message: string;
+  profile: CandidateProfile;
+  audit: ResumeAudit;
 }

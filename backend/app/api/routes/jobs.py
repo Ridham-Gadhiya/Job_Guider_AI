@@ -3,6 +3,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import asc, desc, or_
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import AppError
 from app.core.limiter import limiter
 from app.core.security import get_current_user
@@ -11,6 +12,8 @@ from app.db.database import get_db
 from app.models.job import Job
 from app.models.user import User
 from app.schemas.job_schema import JobDetail, JobOut, JobSearchResponse
+from app.services.ingestion import sync_live_jobs
+from app.services.job_guider.action_plan import get_or_create_action_plan
 from app.services.user_job_service import log_user_action, log_user_click
 from app.services.user_saved_job_service import save_job, unsave_job
 
@@ -132,6 +135,21 @@ def search_jobs(
     )
 
 
+@router.post("/sync")
+@limiter.limit("6/minute")
+def sync_live_jobs_endpoint(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Fetch fresh real-world jobs from free public APIs (zero API keys required)."""
+    return sync_live_jobs(
+        db,
+        trigger="manual_public",
+        max_per_source=settings.LIVE_SYNC_MAX_PER_SOURCE,
+        respect_cooldown=True,
+    )
+
+
 @router.get("/apply/{job_id}")
 def apply_job_redirect(job_id: int, db: Session = Depends(get_db)):
     job = _require_completed_job(db, job_id)
@@ -185,6 +203,22 @@ def track_apply(
     _require_completed_job(db, job_id)
     log_user_action(db, current_user.id, job_id, "apply")
     return {"message": "Application tracked.", "status": "ok"}
+
+
+@router.get("/{job_id}/action-plan")
+def get_job_action_plan(
+    job_id: int,
+    refresh: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = _require_completed_job(db, job_id)
+    return get_or_create_action_plan(
+        db=db,
+        user=current_user,
+        job=job,
+        refresh=refresh,
+    )
 
 
 @router.get("/{job_id}", response_model=JobDetail)

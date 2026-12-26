@@ -9,6 +9,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": API_TARGET,
+      "/auth": API_TARGET,
       "/jobs": API_TARGET,
       "/users": API_TARGET,
       "/admin": API_TARGET,

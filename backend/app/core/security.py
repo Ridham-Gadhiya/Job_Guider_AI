@@ -15,13 +15,32 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def verify_password(plain: str, hashed: str) -> bool:
+def verify_password(plain: str, hashed: str | None) -> bool:
     if not plain or not hashed:
         return False
     try:
         return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
     except ValueError:
         return False
+
+
+def create_refresh_token(
+    *,
+    user_id: int,
+    role: str = "user",
+    expires_days: int | None = None,
+) -> str:
+    now = datetime.now(timezone.utc)
+    days = expires_days if expires_days is not None else settings.REFRESH_TOKEN_EXPIRE_DAYS
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "user_id": user_id,
+        "role": role,
+        "type": "refresh",
+        "iat": int(now.timestamp()),
+        "exp": now + timedelta(days=days),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def create_access_token(
@@ -52,6 +71,12 @@ def decode_access_token(token: str) -> dict[str, Any]:
             message="Invalid or expired authentication token.",
         ) from exc
 
+    if payload.get("type") == "refresh":
+        raise AppError(
+            status_code=401,
+            code="INVALID_TOKEN",
+            message="Refresh token cannot be used as an access token.",
+        )
     user_id = payload.get("user_id")
     if not isinstance(user_id, int):
         sub = payload.get("sub")

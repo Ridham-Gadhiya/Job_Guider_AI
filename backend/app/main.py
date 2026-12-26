@@ -1,3 +1,4 @@
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,11 +11,12 @@ from sqlalchemy import text
 from starlette.middleware.base import BaseHTTPMiddleware
 
 import app.models  # noqa: F401
-from app.api.routes import admin, admin_analytics, jobs, user
+from app.api.routes import admin, admin_analytics, auth_otp, jobs, resume, user
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.limiter import limiter
 from app.db.database import Base, engine
+from app.services.ingestion import start_periodic_ingestion
 
 BASE_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = BASE_DIR.parent
@@ -26,7 +28,17 @@ STATIC_DIR = BASE_DIR / "static"
 async def lifespan(_app: FastAPI):
     if settings.AUTO_CREATE_TABLES:
         Base.metadata.create_all(bind=engine)
-    yield
+    stop_event = threading.Event()
+    if settings.AUTO_FETCH_LIVE_JOBS:
+        start_periodic_ingestion(
+            interval_minutes=settings.LIVE_SYNC_INTERVAL_MINUTES,
+            max_per_source=settings.LIVE_SYNC_MAX_PER_SOURCE,
+            stop_event=stop_event,
+        )
+    try:
+        yield
+    finally:
+        stop_event.set()
 
 
 class RequestContextAndSecurityMiddleware(BaseHTTPMiddleware):
@@ -75,10 +87,12 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextAndSecurityMiddleware)
 
     # API Routers
+    app.include_router(auth_otp.router, prefix="/auth", tags=["Auth OTP"])
     app.include_router(admin.router, prefix="/admin", tags=["Admin"])
     app.include_router(admin_analytics.router, tags=["Admin Analytics"])
     app.include_router(jobs.router, prefix="/jobs", tags=["Jobs"])
     app.include_router(user.router, prefix="/users", tags=["Users"])
+    app.include_router(resume.router, prefix="/users", tags=["Resume"])
 
     # Generated job card images
     STATIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -113,6 +127,7 @@ def create_app() -> FastAPI:
         @app.get("/job", include_in_schema=False)
         @app.get("/login", include_in_schema=False)
         @app.get("/signup", include_in_schema=False)
+        @app.get("/onboarding", include_in_schema=False)
         @app.get("/profile", include_in_schema=False)
         @app.get("/admin", include_in_schema=False)
         def serve_spa():

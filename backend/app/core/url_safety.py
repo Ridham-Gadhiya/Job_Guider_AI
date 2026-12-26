@@ -5,6 +5,13 @@ ALLOWED_SCRAPER_HOSTS = (
     "linkedin.com",
     "indeed.com",
     "naukri.com",
+    "remotive.com",
+    "arbeitnow.com",
+    "remoteok.com",
+    "jobicy.com",
+    "himalayas.app",
+    "boards-api.greenhouse.io",
+    "api.lever.co",
 )
 
 

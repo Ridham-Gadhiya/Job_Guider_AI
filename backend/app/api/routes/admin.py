@@ -1,21 +1,18 @@
+import json
 import math
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import require_admin
 from app.db.database import get_db
+from app.models.ingestion_run import IngestionRun
 from app.models.job import Job
 from app.models.user_activity import UserActivity
-from app.schemas.job_schema import JobCreate
-from app.services.job_service import (
-    can_process_job,
-    create_job,
-    process_job_background,
-    run_job_pipeline,
-)
+from app.services.ingestion import run_background_ingestion
 
 router = APIRouter(dependencies=[Depends(require_admin)])
 
@@ -53,71 +50,48 @@ def get_admin_jobs(
     }
 
 
-@router.post("/jobs", status_code=202)
-def add_job(
-    data: JobCreate,
-    background_tasks: BackgroundTasks,
-    sync: bool = Query(default=False),
-    db: Session = Depends(get_db),
-):
-    job = create_job(db, data.source_url)
-    if sync:
-        job = run_job_pipeline(db, job)
-        return job.to_dict()
-
-    if can_process_job(job):
-        job.status = "processing"
-        db.commit()
-        background_tasks.add_task(process_job_background, job.id)
-
-    return job.to_dict()
-
-
-@router.post("/jobs/{job_id}/process", status_code=202)
-def process_job_api(
-    job_id: int,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
-    job = db.query(Job).filter(Job.id == job_id).first()
-    if not job:
-        raise AppError(status_code=404, code="JOB_NOT_FOUND", message="Job not found.")
-
-    if not can_process_job(job):
-        return {"message": "Job is already processing."}
-
-    job.status = "processing"
-    db.commit()
-    background_tasks.add_task(process_job_background, job_id)
-    return {"message": "Job processing started."}
-
-
-@router.post("/jobs/{job_id}/retry", status_code=202)
-def retry_job(
-    job_id: int,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
-    job = db.query(Job).filter(Job.id == job_id).first()
-    if not job:
-        raise AppError(status_code=404, code="JOB_NOT_FOUND", message="Job not found.")
-
-    job.status = "pending"
-    job.error_message = None
-    db.commit()
-    background_tasks.add_task(process_job_background, job_id)
-    return {"message": "Job reprocessing started."}
-
-
 @router.delete("/jobs/{job_id}")
 def delete_job(job_id: int, db: Session = Depends(get_db)):
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise AppError(status_code=404, code="JOB_NOT_FOUND", message="Job not found.")
-
     db.delete(job)
     db.commit()
     return {"message": "Job deleted."}
+
+
+@router.post("/ingestion/run", status_code=202)
+def trigger_ingestion(background_tasks: BackgroundTasks):
+    background_tasks.add_task(
+        run_background_ingestion,
+        trigger="manual_admin",
+        max_per_source=settings.LIVE_SYNC_MAX_PER_SOURCE,
+    )
+    return {"message": "Ingestion run queued."}
+
+
+@router.get("/ingestion/runs")
+def list_ingestion_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    runs = db.query(IngestionRun).order_by(IngestionRun.started_at.desc()).limit(limit).all()
+    return [
+        {
+            "id": r.id,
+            "trigger": r.trigger,
+            "status": r.status,
+            "inserted": r.inserted,
+            "skipped": r.skipped,
+            "duplicates_by_hash": r.duplicates_by_hash,
+            "sources": json.loads(r.sources_json or "{}"),
+            "errors": json.loads(r.errors_json or "[]"),
+            "duration_ms": r.duration_ms,
+            "started_at": r.started_at.isoformat() if r.started_at else None,
+            "finished_at": r.finished_at.isoformat() if r.finished_at else None,
+        }
+        for r in runs
+    ]
 
 
 @router.get("/analytics/user-activity")
@@ -140,9 +114,7 @@ def admin_insights(db: Session = Depends(get_db)):
     total_jobs = db.query(func.count(Job.id)).scalar() or 0
     completed_jobs = db.query(func.count(Job.id)).filter(Job.status == "completed").scalar() or 0
     failed_jobs = db.query(func.count(Job.id)).filter(Job.status == "failed").scalar() or 0
-    source_stats = (
-        db.query(Job.source, func.count(Job.id)).group_by(Job.source).all()
-    )
+    source_stats = db.query(Job.source, func.count(Job.id)).group_by(Job.source).all()
     return {
         "total_jobs": total_jobs,
         "completed_jobs": completed_jobs,

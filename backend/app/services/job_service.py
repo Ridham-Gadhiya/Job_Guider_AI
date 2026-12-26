@@ -2,14 +2,9 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.core.logger import logger
 from app.core.url_safety import extract_source_from_url, validate_scraper_url
-from app.db.database import SessionLocal
 from app.models.job import Job
 from app.models.job_analytics import JobAnalytics
-from services.image.generator import generate_image
-from services.nlp.processor import process_text
-from services.scraper.factory import get_scraper
 
 
 def create_job(db: Session, source_url: str) -> Job:
@@ -27,10 +22,6 @@ def create_job(db: Session, source_url: str) -> Job:
     db.commit()
     db.refresh(job)
     return job
-
-
-def can_process_job(job: Job) -> bool:
-    return job.status != "processing"
 
 
 def is_duplicate_job(db: Session, title: str, company: str, exclude_job_id: int | None = None) -> bool:
@@ -73,70 +64,3 @@ def calculate_job_score(job: Job) -> int:
 
 def track_job_processing(db: Session, job: Job, status: str) -> None:
     db.add(JobAnalytics(job_id=job.id, source=job.source, status=status))
-
-
-def run_job_pipeline(db: Session, job: Job, scraper=None) -> Job:
-    """Single canonical pipeline used by both sync and background processing."""
-    try:
-        active_scraper = scraper or get_scraper(job.source_url)
-        data = active_scraper.scrape(job.source_url)
-
-        title = (data.get("title") or "No Title").strip()
-        company = (data.get("company") or "No Company").strip()
-        description = (data.get("description") or "").strip()
-
-        if title in ("No Title", "") and company in ("No Company", "") and not description:
-            raise RuntimeError(
-                "Scraper returned empty data. The page may require login, "
-                "be bot-blocked, or the URL is invalid."
-            )
-
-        job.title = title
-        job.company = company
-        job.location = data.get("location") or job.location
-        job.salary = data.get("salary") or job.salary
-        job.description = description
-        job.source = extract_source_from_url(job.source_url)
-        job.is_duplicate = is_duplicate_job(db, title, company, exclude_job_id=job.id)
-
-        nlp_data = process_text(f"{title} {description}")
-        skills = nlp_data["skills"] or ["general"]
-        job.clean_description = nlp_data["clean_text"]
-        job.skills = ", ".join(skills)
-        job.summary = nlp_data["summary"]
-        job.category = nlp_data["category"]
-        job.job_type = nlp_data["job_type"]
-        job.is_remote = bool(nlp_data["is_remote"])
-        job.score = calculate_job_score(job)
-
-        try:
-            job.image_url = generate_image(job.id, job.title, job.company)
-        except Exception as img_exc:
-            logger.warning("Image generation failed for job_id=%s: %s", job.id, img_exc)
-            job.image_url = None
-
-        job.status = "completed"
-        job.error_message = None
-        track_job_processing(db, job, "success")
-    except Exception as exc:
-        job.status = "failed"
-        job.error_message = str(exc)
-        logger.warning("Job processing failed for job_id=%s: %s", job.id, exc)
-        track_job_processing(db, job, "failed")
-
-    db.commit()
-    db.refresh(job)
-    return job
-
-
-def process_job_background(job_id: int) -> None:
-    db = SessionLocal()
-    try:
-        job = db.query(Job).filter(Job.id == job_id).first()
-        if not job:
-            return
-        job.status = "processing"
-        db.commit()
-        run_job_pipeline(db, job)
-    finally:
-        db.close()

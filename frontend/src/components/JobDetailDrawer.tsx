@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Bookmark, Check, X } from "lucide-react";
+import { ArrowUpRight, Bookmark, Check, RefreshCw, Sparkles, X } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { apiRequest, formatDate, safeHttpUrl } from "../lib/api";
-import type { Job } from "../lib/types";
+import type { Job, JobActionPlan } from "../lib/types";
 
 interface JobDetailDrawerProps {
   job: Job | null;
@@ -19,21 +20,44 @@ export function JobDetailDrawer({
   onSave,
   onApply,
 }: JobDetailDrawerProps) {
+  const { user } = useAuth();
   const [fullJob, setFullJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(false);
+  const [actionPlan, setActionPlan] = useState<JobActionPlan | null>(null);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!job) {
       setFullJob(null);
+      setActionPlan(null);
+      setPlanError(null);
       return;
     }
     setFullJob(job);
+    setActionPlan(null);
+    setPlanError(null);
     setLoading(true);
     apiRequest<Job>(`/jobs/${job.id}`)
       .then(setFullJob)
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [job]);
+
+  const loadActionPlan = async (refresh = false) => {
+    if (!job || !user) return;
+    setPlanLoading(true);
+    setPlanError(null);
+    try {
+      const url = `/jobs/${job.id}/action-plan${refresh ? "?refresh=true" : ""}`;
+      const data = await apiRequest<JobActionPlan>(url);
+      setActionPlan(data);
+    } catch (err) {
+      setPlanError(err instanceof Error ? err.message : "Could not generate action plan.");
+    } finally {
+      setPlanLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!job) return;
@@ -88,7 +112,7 @@ export function JobDetailDrawer({
                 <div className="pills-row" style={{ marginBottom: 8 }}>
                   <span className="score-pill">
                     <span className="score-dot" aria-hidden="true" />
-                    {Math.max(0, Math.min(100, active.score ?? 0))}% Match
+                    {Math.max(0, Math.min(100, active.match_pct ?? active.score ?? 0))}% Match
                   </span>
                   {active.category && <span className="pill subtle-meta">{active.category}</span>}
                   {active.job_type && <span className="pill">{active.job_type}</span>}
@@ -144,6 +168,104 @@ export function JobDetailDrawer({
                       </span>
                     ))}
                   </div>
+                </section>
+              )}
+
+              {user && (
+                <section className="panel action-plan-panel">
+                  <div className="action-plan-head">
+                    <div>
+                      <div className="drawer-section-title" style={{ marginBottom: 2 }}>
+                        <Sparkles size={13} style={{ marginRight: 6, verticalAlign: "-2px" }} aria-hidden="true" />
+                        What to Do Next
+                      </div>
+                      <p className="muted" style={{ fontSize: "0.78rem" }}>
+                        Tailored mini-project, resume bullet rewrites, and a 30-day plan for this role.
+                      </p>
+                    </div>
+                    {actionPlan ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={planLoading}
+                        onClick={() => void loadActionPlan(true)}
+                      >
+                        <RefreshCw size={12} className={planLoading ? "spin-icon" : ""} aria-hidden="true" />
+                        Regenerate
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-platinum btn-sm"
+                        disabled={planLoading}
+                        onClick={() => void loadActionPlan(false)}
+                      >
+                        {planLoading ? "Building…" : "Generate Plan"}
+                      </button>
+                    )}
+                  </div>
+
+                  {planError && (
+                    <div className="form-error" role="alert" style={{ marginTop: 10, marginBottom: 0 }}>
+                      {planError}
+                    </div>
+                  )}
+
+                  {actionPlan && (
+                    <div className="action-plan-body">
+                      <div className="resume-meta-strip">
+                        <span className="resume-meta-chip mono">
+                          {actionPlan.match_pct}% Match
+                        </span>
+                        <span className="resume-meta-chip mono">
+                          {actionPlan.provider}
+                          {actionPlan.cached ? " · cached" : ""}
+                          {actionPlan.used_fallback ? " · fallback" : ""}
+                        </span>
+                      </div>
+
+                      {actionPlan.mini_project?.title && (
+                        <div className="action-plan-block">
+                          <div className="action-plan-label">Recommended Mini-Project</div>
+                          <div style={{ fontWeight: 600, fontSize: "0.86rem", marginBottom: 4 }}>
+                            {actionPlan.mini_project.title}
+                          </div>
+                          <p className="muted" style={{ fontSize: "0.8rem", marginBottom: 6 }}>
+                            {actionPlan.mini_project.goal}
+                          </p>
+                          <p className="subtle" style={{ fontSize: "0.78rem" }}>
+                            Deliverable: {actionPlan.mini_project.deliverable}
+                          </p>
+                        </div>
+                      )}
+
+                      {actionPlan.bullet_rewrites.length > 0 && (
+                        <div className="action-plan-block">
+                          <div className="action-plan-label">Resume Bullet Rewrites</div>
+                          <div className="rewrite-list">
+                            {actionPlan.bullet_rewrites.map((rw, idx) => (
+                              <div key={idx} className="rewrite-item">
+                                <div className="rewrite-before">Before: {rw.before}</div>
+                                <div className="rewrite-after">After: {rw.after}</div>
+                                <div className="subtle" style={{ fontSize: "0.74rem" }}>{rw.reason}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {actionPlan.checklist_30d.length > 0 && (
+                        <div className="action-plan-block">
+                          <div className="action-plan-label">30-Day Checklist</div>
+                          <ul className="resume-list">
+                            {actionPlan.checklist_30d.map((step, idx) => (
+                              <li key={idx}>{step}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </section>
               )}
 

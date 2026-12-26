@@ -22,26 +22,5 @@ latest_logs/
 frontend/node_modules/
 frontend/dist/
 
-# Internal interview notes, audit reports & transformation docs (kept local only)
-API_DESIGN.md
-ARCHITECTURE_AUDIT.md
-ARCHITECTURE_DECISIONS.md
-BUG_AUDIT.md
-COVERAGE_MAP.md
-DATABASE_DESIGN.md
-DESIGN_SYSTEM.md
-FEATURE_INVENTORY.md
-FINAL_PROJECT_REPORT.md
-IMPLEMENTATION.md
-INTERVIEW_PREPARATION.md
-PERFORMANCE_AUDIT.md
-PROJECT_ANALYSIS.md
-PROJECT_WALKTHROUGH.md
-REMAINING_ISSUES.md
-SECURITY_AUDIT.md
-SYSTEM_ARCHITECTURE.md
-TECHNICAL_DEBT.md
-TECH_STACK_AUDIT.md
-TRACEABILITY_MATRIX.md
-VERIFICATION_LOG.md
-VERIFICATION_REGISTRY.md
+# Organized internal documentation, audits & notes (kept local only)
+docs/

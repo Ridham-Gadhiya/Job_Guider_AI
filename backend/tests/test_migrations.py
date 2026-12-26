@@ -27,9 +27,29 @@ def test_alembic_upgrade_downgrade_fresh_sqlite(tmp_path):
 
     engine = create_engine(db_url)
     tables = set(inspect(engine).get_table_names())
-    assert {"users", "jobs", "user_activity", "user_saved_jobs", "job_analytics"}.issubset(tables)
+    assert {
+        "users",
+        "jobs",
+        "user_activity",
+        "user_saved_jobs",
+        "job_analytics",
+        "candidate_profiles",
+        "resume_audits",
+        "ingestion_runs",
+    }.issubset(tables)
     job_cols = {c["name"] for c in inspect(engine).get_columns("jobs")}
-    assert {"job_type", "is_remote", "error_message", "is_duplicate", "score"}.issubset(job_cols)
+    assert {
+        "job_type",
+        "is_remote",
+        "error_message",
+        "is_duplicate",
+        "score",
+        "content_hash",
+        "experience_level",
+        "experience_min_years",
+        "experience_max_years",
+        "normalized_version",
+    }.issubset(job_cols)
     engine.dispose()
 
     down = subprocess.run(
